@@ -73,8 +73,8 @@ describe('computeRecords', () => {
     const tooFew = computeRecords(rows, [month('a', '2026-07', MIN_MONTH_SESSIONS - 1, 500)])
     expect(record(tooFew, 'month-average')).toBeUndefined()
     const enough = computeRecords(rows, [
-      month('a', '2026-07', MIN_MONTH_SESSIONS, 750),
-      month('b', '2026-06', MIN_MONTH_SESSIONS, 600),
+      month('a', '2026-07', MIN_MONTH_SESSIONS, 250 * MIN_MONTH_SESSIONS),
+      month('b', '2026-06', MIN_MONTH_SESSIONS, 200 * MIN_MONTH_SESSIONS),
     ])
     const best = record(enough, 'month-average')!
     expect(best.playerIds).toEqual(['a'])

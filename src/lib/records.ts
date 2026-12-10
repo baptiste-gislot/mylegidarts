@@ -1,7 +1,8 @@
+import { MIN_RANKED_GAMES } from './ranking'
 import type { PlayerMonthStats, SessionStatRow } from './useLeague'
 
 /** Sessions minimum dans le mois pour concourir à la meilleure moyenne mensuelle. */
-export const MIN_MONTH_SESSIONS = 3
+export const MIN_MONTH_SESSIONS = MIN_RANKED_GAMES
 
 /** Sous-ensembles des vues suffisants pour calculer les records. */
 type RecordSession = Pick<SessionStatRow, 'player_id' | 'total' | 'best_volley' | 'count_180' | 'created_at'>
