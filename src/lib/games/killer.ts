@@ -46,7 +46,8 @@ export const killerRules: TurnRules<KillerState> = {
     if (owner !== player && !state.killer[player]) return { state }
 
     const lives = state.lives.map((l, i) => (i === owner ? l - 1 : l))
-    const text = owner === player ? '{lanceur} se tire dessus et s’élimine !' : '{lanceur} élimine {cible} !'
+    const text =
+      owner === player ? '{lanceur} se tire dessus et s’élimine !' : '{lanceur} élimine {cible} !'
     return { state: { ...state, lives }, note: { text, target: owner } }
   },
 

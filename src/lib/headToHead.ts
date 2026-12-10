@@ -14,7 +14,11 @@ export interface DuelRecord {
 }
 
 /** Bilan du point de vue de `a` contre `b`, par jeu et tous jeux confondus (clé 'all'). */
-export function headToHead(rows: DuelSession[], a: string, b: string): Map<GameMode | 'all', DuelRecord> {
+export function headToHead(
+  rows: DuelSession[],
+  a: string,
+  b: string,
+): Map<GameMode | 'all', DuelRecord> {
   const matches = new Map<string, DuelSession[]>()
   for (const row of rows) {
     if (row.match_id === null) continue

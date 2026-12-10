@@ -1,11 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { countGames, fetchAll } from './fetchAll'
 import type { SessionFletanque } from './fletanque'
 import type { TurnGameId } from './gameCatalog'
 import type { SessionPowers } from './powers'
-import { countGames, fetchAll } from './fetchAll'
 import { channelHealthy, onReconnectHints, useWatchdog } from './realtimeHealth'
 import type { Dart } from './scoring'
 import { removeSignatureFile, uploadSignature } from './signatures'
@@ -132,9 +132,7 @@ export interface LeagueData {
 }
 
 function deleteErrorMessage(message: string): string {
-  return message.includes('code invalide')
-    ? 'Code de suppression incorrect.'
-    : message
+  return message.includes('code invalide') ? 'Code de suppression incorrect.' : message
 }
 
 /**
@@ -259,15 +257,28 @@ export function useLeague(): LeagueData {
   }, [revive])
   useWatchdog(watchdogCheck)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: epoch reconstruit le canal après une coupure
   useEffect(() => {
     if (!supabase) return
     let alive = true
     void refetch()
     const channel = supabase
       .channel('league-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'players' }, () => void refetch())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => void refetch())
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'punchlines' }, () => void refetch())
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'players' },
+        () => void refetch(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'sessions' },
+        () => void refetch(),
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'punchlines' },
+        () => void refetch(),
+      )
       .subscribe((status) => {
         if (!alive) return
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {

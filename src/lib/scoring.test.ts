@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import {
   bestVolley,
   count180s,
+  type Dart,
   dartBreakdown,
   dartLabel,
   dartValue,
   isValidDart,
   sessionTotal,
   volleys,
-  type Dart,
 } from './scoring'
 
 const d = (sector: number, mult: 1 | 2 | 3 = 1): Dart => ({ sector, mult })

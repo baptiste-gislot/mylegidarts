@@ -1,9 +1,10 @@
 // Génère les icônes PWA (une cible de fléchettes) sans dépendance externe :
 // rendu par pixel + encodage PNG à la main (zlib natif de Node).
-import { deflateSync } from 'node:zlib'
+
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { deflateSync } from 'node:zlib'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 

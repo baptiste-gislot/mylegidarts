@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { SECTOR_STEP, circlePath, px, py, ringSector } from '@/lib/boardGeometry'
+import { circlePath, px, py, ringSector, SECTOR_STEP } from '@/lib/boardGeometry'
 import { BOARD_SECTORS } from '@/lib/heatmap'
-import { dartLabel, dartValue, type Dart, type Mult } from '@/lib/scoring'
+import { type Dart, dartLabel, dartValue, type Mult } from '@/lib/scoring'
 
 interface DartInputProps {
   /** Fléchettes déjà saisies dans la volée en cours (null = emplacement vide). */
@@ -21,7 +21,11 @@ interface DartInputProps {
 export function DartInput({ volley, onThrow, onUndo, undoDisabled }: DartInputProps) {
   const extras = (
     <div className="dart-extras">
-      <button type="button" className="key key--miss" onClick={() => onThrow({ sector: 0, mult: 1 })}>
+      <button
+        type="button"
+        className="key key--miss"
+        onClick={() => onThrow({ sector: 0, mult: 1 })}
+      >
         Raté
       </button>
       <button type="button" className="key key--undo" onClick={onUndo} disabled={undoDisabled}>
@@ -71,7 +75,13 @@ function anchor(dart: Dart): { x: number; y: number } {
   return { x: px(C, r, a), y: py(C, r, a) }
 }
 
-function DartBoard({ volley, onThrow }: { volley: (Dart | null)[]; onThrow: (dart: Dart) => void }) {
+function DartBoard({
+  volley,
+  onThrow,
+}: {
+  volley: (Dart | null)[]
+  onThrow: (dart: Dart) => void
+}) {
   const [aimed, setAimed] = useState<Dart | null>(null)
 
   // Fléchettes de la volée regroupées par segment : deux fois T20 → « 1 2 ».
@@ -113,7 +123,11 @@ function DartBoard({ volley, onThrow }: { volley: (Dart | null)[]; onThrow: (dar
           'Cliquez où la fléchette s’est plantée'
         )}
       </p>
-      <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="group" aria-label="Cible : cliquez le segment touché">
+      <svg
+        viewBox={`0 0 ${SIZE} ${SIZE}`}
+        role="group"
+        aria-label="Cible : cliquez le segment touché"
+      >
         <circle cx={C} cy={C} r={OUTER_R} className="dartboard__rim" />
         {BOARD_SECTORS.map((sector, i) => {
           const a0 = (i - 0.5) * SECTOR_STEP
@@ -129,7 +143,11 @@ function DartBoard({ volley, onThrow }: { volley: (Dart | null)[]; onThrow: (dar
                   `${sector}-${j}`,
                 ),
               )}
-              <text x={px(C, NUM_R, i * SECTOR_STEP)} y={py(C, NUM_R, i * SECTOR_STEP)} className="dartboard__num">
+              <text
+                x={px(C, NUM_R, i * SECTOR_STEP)}
+                y={py(C, NUM_R, i * SECTOR_STEP)}
+                className="dartboard__num"
+              >
                 {sector}
               </text>
             </g>
@@ -199,10 +217,18 @@ function DartPad({ onThrow }: { onThrow: (dart: Dart) => void }) {
         ))}
       </div>
       <div className="dart-pad__bulls">
-        <button type="button" className="key key--bull25" onClick={() => onThrow({ sector: 25, mult: 1 })}>
+        <button
+          type="button"
+          className="key key--bull25"
+          onClick={() => onThrow({ sector: 25, mult: 1 })}
+        >
           25
         </button>
-        <button type="button" className="key key--bull50" onClick={() => onThrow({ sector: 25, mult: 2 })}>
+        <button
+          type="button"
+          className="key key--bull50"
+          onClick={() => onThrow({ sector: 25, mult: 2 })}
+        >
           Bull
         </button>
       </div>

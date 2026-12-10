@@ -145,8 +145,13 @@ export function replayTurnGame<S>(
 }
 
 /** Les joueurs en tête d'un critère : plusieurs en cas d'égalité. */
-export function leaders(values: number[], eligible: (player: number) => boolean = () => true): number[] {
-  const candidates = values.map((value, player) => ({ value, player })).filter((c) => eligible(c.player))
+export function leaders(
+  values: number[],
+  eligible: (player: number) => boolean = () => true,
+): number[] {
+  const candidates = values
+    .map((value, player) => ({ value, player }))
+    .filter((c) => eligible(c.player))
   const best = Math.max(...candidates.map((c) => c.value))
   return candidates.filter((c) => c.value === best).map((c) => c.player)
 }

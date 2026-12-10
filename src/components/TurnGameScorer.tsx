@@ -1,14 +1,14 @@
 'use client'
 
+import { TURN_GAMES, type TurnGameId } from '@/lib/gameCatalog'
+import { CRICKET_ROUNDS, CRICKET_TARGETS, type CricketState } from '@/lib/games/cricket'
+import { SHANGHAI_ROUNDS, type ShanghaiState } from '@/lib/games/shanghai'
+import { DARTS_PER_VOLLEY, type Dart, dartLabel, dartValue } from '@/lib/scoring'
+import type { TurnReplay } from '@/lib/turnGames'
 import { DartInput } from './DartInput'
 import { LastVolley } from './LastVolley'
 import { RollingNumber } from './RollingNumber'
 import { SoundToggle } from './SoundToggle'
-import { TURN_GAMES, type TurnGameId } from '@/lib/gameCatalog'
-import { CRICKET_ROUNDS, CRICKET_TARGETS, type CricketState } from '@/lib/games/cricket'
-import { SHANGHAI_ROUNDS, type ShanghaiState } from '@/lib/games/shanghai'
-import { dartLabel, dartValue, DARTS_PER_VOLLEY, type Dart } from '@/lib/scoring'
-import type { TurnReplay } from '@/lib/turnGames'
 
 interface TurnGameScorerProps {
   game: TurnGameId
@@ -33,7 +33,15 @@ function roundLabel(game: TurnGameId, round: number, state: unknown): string {
 }
 
 /** L'écran de jeu des parties au tour par tour : tableau à gauche, cible à droite. */
-export function TurnGameScorer({ game, replay, names, onThrow, onUndo, undoDisabled, onAbandon }: TurnGameScorerProps) {
+export function TurnGameScorer({
+  game,
+  replay,
+  names,
+  onThrow,
+  onUndo,
+  undoDisabled,
+  onAbandon,
+}: TurnGameScorerProps) {
   const entry = TURN_GAMES[game]
   const current = replay.current ?? 0
   const view = entry.view(replay.state, current)
@@ -76,7 +84,11 @@ export function TurnGameScorer({ game, replay, names, onThrow, onUndo, undoDisab
       </div>
 
       {replay.lastVolley && names.length > 1 && (
-        <LastVolley name={names[replay.lastVolley.player]} darts={replay.lastVolley.darts} showTotal={false} />
+        <LastVolley
+          name={names[replay.lastVolley.player]}
+          darts={replay.lastVolley.darts}
+          showTotal={false}
+        />
       )}
 
       {game === 'cricket' ? (
@@ -114,12 +126,25 @@ export function TurnGameScorer({ game, replay, names, onThrow, onUndo, undoDisab
         </ol>
       )}
 
-      <DartInput volley={[0, 1, 2].map((i) => replay.volley[i] ?? null)} onThrow={onThrow} onUndo={onUndo} undoDisabled={undoDisabled} />
+      <DartInput
+        volley={[0, 1, 2].map((i) => replay.volley[i] ?? null)}
+        onThrow={onThrow}
+        onUndo={onUndo}
+        undoDisabled={undoDisabled}
+      />
     </div>
   )
 }
 
-function CricketGrid({ state, names, current }: { state: CricketState; names: string[]; current: number }) {
+function CricketGrid({
+  state,
+  names,
+  current,
+}: {
+  state: CricketState
+  names: string[]
+  current: number
+}) {
   return (
     <table className="cricket">
       <thead>
@@ -128,7 +153,13 @@ function CricketGrid({ state, names, current }: { state: CricketState; names: st
             <span className="visually-hidden">Numéro</span>
           </th>
           {names.map((name, p) => (
-            <th key={p} scope="col" className={p === current ? 'cricket__player cricket__player--active' : 'cricket__player'}>
+            <th
+              key={p}
+              scope="col"
+              className={
+                p === current ? 'cricket__player cricket__player--active' : 'cricket__player'
+              }
+            >
               {name}
             </th>
           ))}
@@ -138,12 +169,20 @@ function CricketGrid({ state, names, current }: { state: CricketState; names: st
         {CRICKET_TARGETS.map((target, t) => {
           const closedByAll = state.marks.every((row) => row[t] >= 3)
           return (
-            <tr key={target} className={closedByAll ? 'cricket__row cricket__row--dead' : 'cricket__row'}>
+            <tr
+              key={target}
+              className={closedByAll ? 'cricket__row cricket__row--dead' : 'cricket__row'}
+            >
               <th scope="row" className="cricket__target">
                 {target === 25 ? 'Bull' : target}
               </th>
               {state.marks.map((row, p) => (
-                <td key={p} className={row[t] >= 3 ? 'cricket__marks cricket__marks--closed' : 'cricket__marks'}>
+                <td
+                  key={p}
+                  className={
+                    row[t] >= 3 ? 'cricket__marks cricket__marks--closed' : 'cricket__marks'
+                  }
+                >
                   {MARK_GLYPHS[row[t]]}
                 </td>
               ))}

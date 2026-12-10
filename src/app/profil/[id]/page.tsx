@@ -9,15 +9,15 @@ import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { ScoreChart } from '@/components/ScoreChart'
 import { SetupNotice } from '@/components/SetupNotice'
 import { computeBadges } from '@/lib/badges'
-import { bestVolleyDetail, consistency, FORM_WINDOW, hotStreak, recentForm } from '@/lib/profileStats'
-import {
-  count180s,
-  dartBreakdown,
-  dartLabel,
-  sessionTotal,
-  volleys,
-} from '@/lib/scoring'
 import { useLeagueContext } from '@/lib/LeagueProvider'
+import {
+  bestVolleyDetail,
+  consistency,
+  FORM_WINDOW,
+  hotStreak,
+  recentForm,
+} from '@/lib/profileStats'
+import { count180s, dartBreakdown, dartLabel, sessionTotal, volleys } from '@/lib/scoring'
 import type { PlayerRow } from '@/lib/useLeague'
 import { useDuels, usePlayerSessions } from '@/lib/useSessions'
 
@@ -80,7 +80,9 @@ export default function ProfilPage() {
   const average = Math.round(totals.reduce((sum, t) => sum + t, 0) / totals.length)
   const bestV = bestVolleyDetail(own)
   const total180 = own.reduce((sum, s) => sum + count180s(s.darts), 0)
-  const perDart = (allDarts.reduce((sum, d) => sum + d.sector * d.mult, 0) / allDarts.length).toFixed(1)
+  const perDart = (
+    allDarts.reduce((sum, d) => sum + d.sector * d.mult, 0) / allDarts.length
+  ).toFixed(1)
   const form = recentForm(totals)
   const sigma = consistency(totals)
   const streak = hotStreak(totals)
@@ -119,19 +121,29 @@ export default function ProfilPage() {
           <span className="tile__label">moyenne</span>
         </div>
         {form && (
-          <div className="tile" title={`Moyenne des ${FORM_WINDOW} dernières parties, contre ${average} en général`}>
+          <div
+            className="tile"
+            title={`Moyenne des ${FORM_WINDOW} dernières parties, contre ${average} en général`}
+          >
             <span className="tile__value">{form.recent}</span>
             <span className="tile__label">forme</span>
             <span
               className={
-                form.delta > 0 ? 'tile__sub tile__sub--up' : form.delta < 0 ? 'tile__sub tile__sub--down' : 'tile__sub'
+                form.delta > 0
+                  ? 'tile__sub tile__sub--up'
+                  : form.delta < 0
+                    ? 'tile__sub tile__sub--down'
+                    : 'tile__sub'
               }
             >
               {form.delta > 0 ? `↑ +${form.delta}` : form.delta < 0 ? `↓ ${form.delta}` : '='}
             </span>
           </div>
         )}
-        <div className="tile" title={bestV ? dateFormat.format(new Date(bestV.createdAt)) : undefined}>
+        <div
+          className="tile"
+          title={bestV ? dateFormat.format(new Date(bestV.createdAt)) : undefined}
+        >
           <span className="tile__value">{bestV?.total ?? 0}</span>
           <span className="tile__label">volée max</span>
           {bestV && <span className="tile__sub">{bestV.darts.map(dartLabel).join(' ')}</span>}
@@ -146,10 +158,15 @@ export default function ProfilPage() {
         </div>
         <div className="tile">
           <span className="tile__value">{played}</span>
-          <span className="tile__label">partie{played > 1 ? 's' : ''} jouée{played > 1 ? 's' : ''}</span>
+          <span className="tile__label">
+            partie{played > 1 ? 's' : ''} jouée{played > 1 ? 's' : ''}
+          </span>
         </div>
         {own.length >= 2 && (
-          <div className="tile" title="Écart-type des scores de partie : plus c’est bas, plus le jeu est régulier">
+          <div
+            className="tile"
+            title="Écart-type des scores de partie : plus c’est bas, plus le jeu est régulier"
+          >
             <span className="tile__value">± {sigma}</span>
             <span className="tile__label">constance</span>
           </div>
@@ -189,7 +206,9 @@ export default function ProfilPage() {
                     <Link href={`/comparer/${id}/${duel.opponent_id}`} className="duels__row">
                       <PlayerAvatar name={opponent?.name ?? '?'} />
                       <span className="duels__who">
-                        <span className="board__name">contre {opponent?.name ?? 'Joueur supprimé'}</span>
+                        <span className="board__name">
+                          contre {opponent?.name ?? 'Joueur supprimé'}
+                        </span>
                         <span className="board__record">
                           {duel.played} partie{duel.played > 1 ? 's' : ''}
                           {draws > 0 && ` · ${draws} nul${draws > 1 ? 's' : ''}`}
@@ -210,9 +229,7 @@ export default function ProfilPage() {
       )}
 
       <section>
-        <h2 className="section-title">
-          Répartition des {breakdown.total} fléchettes
-        </h2>
+        <h2 className="section-title">Répartition des {breakdown.total} fléchettes</h2>
         <div className="bars">
           {breakdownRows.map((row) => (
             <div key={row.label} className="bars__row">
@@ -260,10 +277,18 @@ export default function ProfilPage() {
           {[...own].reverse().map((session) => (
             <li key={session.id} className="history__item">
               <div className="history__head">
-                <span className={session.total === record ? 'history__player history__player--gold' : 'history__player'}>
+                <span
+                  className={
+                    session.total === record
+                      ? 'history__player history__player--gold'
+                      : 'history__player'
+                  }
+                >
                   {session.total === record ? 'Record' : ''}
                 </span>
-                <time className="history__date">{dateFormat.format(new Date(session.created_at))}</time>
+                <time className="history__date">
+                  {dateFormat.format(new Date(session.created_at))}
+                </time>
               </div>
               <span className="history__total">{session.total}</span>
               <p className="history__darts">

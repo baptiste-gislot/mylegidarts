@@ -41,7 +41,11 @@ export function useTournaments() {
     if (!supabase) return
     const channel = supabase
       .channel('tournaments-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'tournaments' }, () => void load())
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tournaments' },
+        () => void load(),
+      )
       .subscribe()
     return () => {
       void supabase?.removeChannel(channel)
@@ -88,7 +92,9 @@ export function useTournaments() {
 
 /** Les parties rattachées à un tournoi (ou à plusieurs), tenues à jour en direct. */
 export function useTournamentSessions(ids: string[]) {
-  const [sessions, setSessions] = useState<(TournamentSession & { tournament_id: string })[] | null>(null)
+  const [sessions, setSessions] = useState<
+    (TournamentSession & { tournament_id: string })[] | null
+  >(null)
   const key = ids.join(',')
 
   const load = useCallback(async () => {
@@ -109,7 +115,11 @@ export function useTournamentSessions(ids: string[]) {
     if (!supabase) return
     const channel = supabase
       .channel(`tournament-sessions-${key}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => void load())
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'sessions' },
+        () => void load(),
+      )
       .subscribe()
     return () => {
       void supabase?.removeChannel(channel)

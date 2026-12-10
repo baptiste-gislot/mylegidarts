@@ -1,9 +1,9 @@
 'use client'
 
 import { useState } from 'react'
+import { useDialog } from '@/components/Dialog'
 import { PLAYERS_LINKS, SectionNav } from '@/components/SectionNav'
 import { SetupNotice } from '@/components/SetupNotice'
-import { useDialog } from '@/components/Dialog'
 import { useToast } from '@/components/Toaster'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import type { Punchline } from '@/lib/trashTalk'
@@ -34,15 +34,8 @@ function triggerLabel(punchline: Punchline): string {
 export default function PunchlinesPage() {
   const toast = useToast()
   const ask = useDialog()
-  const {
-    punchlines,
-    loading,
-    error,
-    configured,
-    addPunchline,
-    updatePunchline,
-    removePunchline,
-  } = useLeagueContext()
+  const { punchlines, loading, error, configured, addPunchline, updatePunchline, removePunchline } =
+    useLeagueContext()
 
   const [kind, setKind] = useState<Kind>('taunt')
   const [text, setText] = useState('')

@@ -1,17 +1,26 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
+import { useState } from 'react'
+import {
+  DELETE_CODE_INPUT,
+  forgetDeleteCode,
+  rememberDeleteCode,
+  storedDeleteCode,
+} from '@/lib/deleteCode'
+import { gameLabel } from '@/lib/gameCatalog'
+import { type Rencontre, roundLabel, type Tiebreak, type TournamentView } from '@/lib/tournament'
+import type { PlayerRow } from '@/lib/useLeague'
+import type { TournamentRow } from '@/lib/useTournaments'
 import { useDialog } from './Dialog'
 import { PlayerAvatar } from './PlayerAvatar'
 import { useToast } from './Toaster'
-import { DELETE_CODE_INPUT, forgetDeleteCode, rememberDeleteCode, storedDeleteCode } from '@/lib/deleteCode'
-import { gameLabel } from '@/lib/gameCatalog'
-import { roundLabel, type Rencontre, type Tiebreak, type TournamentView } from '@/lib/tournament'
-import type { PlayerRow } from '@/lib/useLeague'
-import type { TournamentRow } from '@/lib/useTournaments'
 
-const dateFormat = new Intl.DateTimeFormat('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+const dateFormat = new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+})
 
 /** « Poule A », « Poule B »… */
 export function poolName(index: number): string {
@@ -22,12 +31,21 @@ interface TournamentBoardProps {
   tournament: TournamentRow
   view: TournamentView
   players: PlayerRow[]
-  onUpdate: (patch: { forfeits?: string[]; tiebreaks?: Record<string, Tiebreak> }) => Promise<string | null>
+  onUpdate: (patch: {
+    forfeits?: string[]
+    tiebreaks?: Record<string, Tiebreak>
+  }) => Promise<string | null>
   onDelete: (code: string) => Promise<string | null>
 }
 
 /** Un tournoi : poules, tableau, champion — et de quoi lancer chaque rencontre. */
-export function TournamentBoard({ tournament, view, players, onUpdate, onDelete }: TournamentBoardProps) {
+export function TournamentBoard({
+  tournament,
+  view,
+  players,
+  onUpdate,
+  onDelete,
+}: TournamentBoardProps) {
   const ask = useDialog()
   const toast = useToast()
   const name = (id: string | null) =>
@@ -85,7 +103,9 @@ export function TournamentBoard({ tournament, view, players, onUpdate, onDelete 
   // C'est la seule qui porte le bouton jaune ; les autres restent discrètes.
   const next = live
     ? ([
-        ...view.pools.flatMap((pool) => pool.rencontres.map((r) => ({ r, label: poolName(pool.index) }))),
+        ...view.pools.flatMap((pool) =>
+          pool.rencontres.map((r) => ({ r, label: poolName(pool.index) })),
+        ),
         ...view.bracket.flatMap(({ round, rencontres }) =>
           rencontres.map((r) => ({ r, label: roundLabel(round, rounds) })),
         ),
@@ -159,11 +179,21 @@ export function TournamentBoard({ tournament, view, players, onUpdate, onDelete 
                 <th scope="col" className="pool__name">
                   Joueur
                 </th>
-                <th scope="col" title="Victoires">V</th>
-                <th scope="col" title="Nuls">N</th>
-                <th scope="col" title="Défaites">D</th>
-                <th scope="col" title="Points marqués">Marqués</th>
-                <th scope="col" title="Points de classement">Pts</th>
+                <th scope="col" title="Victoires">
+                  V
+                </th>
+                <th scope="col" title="Nuls">
+                  N
+                </th>
+                <th scope="col" title="Défaites">
+                  D
+                </th>
+                <th scope="col" title="Points marqués">
+                  Marqués
+                </th>
+                <th scope="col" title="Points de classement">
+                  Pts
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -212,7 +242,11 @@ export function TournamentBoard({ tournament, view, players, onUpdate, onDelete 
         </section>
       ))}
 
-      <button type="button" className="button-ghost button-ghost--danger tournament-delete" onClick={() => void remove()}>
+      <button
+        type="button"
+        className="button-ghost button-ghost--danger tournament-delete"
+        onClick={() => void remove()}
+      >
         Supprimer le tournoi
       </button>
     </div>
@@ -233,7 +267,9 @@ function RencontreCard({
   const side = (player: string | null, score: number | undefined) => (
     <span
       className={
-        r.winner !== null && r.winner === player ? 'fixture-card__side fixture-card__side--won' : 'fixture-card__side'
+        r.winner !== null && r.winner === player
+          ? 'fixture-card__side fixture-card__side--won'
+          : 'fixture-card__side'
       }
     >
       <span className="fixture-card__name">{name(player)}</span>
@@ -307,7 +343,9 @@ function SuddenDeath({
       <p className="sudden-death__title">
         Égalité : mort subite{volleys.length > 0 ? ` (volée ${volleys.length + 1})` : ''}
       </p>
-      <p className="sudden-death__hint">Une volée de trois fléchettes chacun, le plus gros total passe.</p>
+      <p className="sudden-death__hint">
+        Une volée de trois fléchettes chacun, le plus gros total passe.
+      </p>
       {[a, b].map((player, i) => (
         <label key={player} className="sudden-death__field">
           <span>{name(player)}</span>

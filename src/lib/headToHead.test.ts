@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { headToHead, type DuelSession } from './headToHead'
+import { type DuelSession, headToHead } from './headToHead'
 import type { GameMode } from './useLeague'
 
 let seq = 0
-function match(mode: GameMode, a: Partial<DuelSession>, b: Partial<DuelSession>, extra: DuelSession[] = []): DuelSession[] {
+function match(
+  mode: GameMode,
+  a: Partial<DuelSession>,
+  b: Partial<DuelSession>,
+  extra: DuelSession[] = [],
+): DuelSession[] {
   const match_id = `m${++seq}`
   return [
     { player_id: 'a', match_id, total: 0, mode, won: null, ...a },
@@ -32,7 +37,13 @@ describe('headToHead', () => {
   })
 
   it('ignore les parties à plus de deux joueurs et celles d’autres joueurs', () => {
-    const third: DuelSession = { player_id: 'c', match_id: null, total: 10, mode: 'volees', won: null }
+    const third: DuelSession = {
+      player_id: 'c',
+      match_id: null,
+      total: 10,
+      mode: 'volees',
+      won: null,
+    }
     const rows = [
       ...match('volees', { total: 200 }, { total: 150 }, [third]),
       { player_id: 'a', match_id: 'solo', total: 100, mode: 'volees' as const, won: null },

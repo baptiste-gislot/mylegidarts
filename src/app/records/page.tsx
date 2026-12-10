@@ -4,11 +4,15 @@ import Link from 'next/link'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { RANKING_LINKS, SectionNav } from '@/components/SectionNav'
 import { SetupNotice } from '@/components/SetupNotice'
-import { computeRecords } from '@/lib/records'
 import { useLeagueContext } from '@/lib/LeagueProvider'
+import { computeRecords } from '@/lib/records'
 import { useAllSessionStats } from '@/lib/useSessions'
 
-const dateFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
+const dateFormat = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
 const monthFormat = new Intl.DateTimeFormat('fr-FR', { month: 'long', year: 'numeric' })
 
 function monthLabel(key: string): string {
@@ -22,7 +26,8 @@ export default function RecordsPage() {
 
   if (!configured) return <SetupNotice />
   if (loading || rows === null) return <p className="empty">Chargement des records…</p>
-  if (error || rowsError) return <p className="notice notice--error">Erreur : {error ?? rowsError}</p>
+  if (error || rowsError)
+    return <p className="notice notice--error">Erreur : {error ?? rowsError}</p>
 
   const records = computeRecords(rows, stats, gameCounts)
   const name = (id: string) => players.find((p) => p.id === id)?.name ?? 'Joueur supprimé'
@@ -58,7 +63,12 @@ export default function RecordsPage() {
               <span className="records__who">
                 <span className="records__avatars">
                   {entry.playerIds.map((id) => (
-                    <Link key={id} href={`/profil/${id}`} className="records__holder" title={name(id)}>
+                    <Link
+                      key={id}
+                      href={`/profil/${id}`}
+                      className="records__holder"
+                      title={name(id)}
+                    >
                       <PlayerAvatar name={name(id)} />
                     </Link>
                   ))}

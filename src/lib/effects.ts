@@ -5,8 +5,7 @@
 
 function motionOk(): boolean {
   return (
-    typeof window !== 'undefined' &&
-    !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   )
 }
 
@@ -16,7 +15,10 @@ const PALETTE = ['#ffd23f', '#e5383b', '#f4f6ff', '#1fa35c']
  * `canvas` : où tirer, quand la fête se passe dans une fenêtre modale (la
  * couche du dessus masquerait le canevas plein écran par défaut).
  */
-export async function fireConfetti(kind: 'perfect' | 'record', canvas?: HTMLCanvasElement | null): Promise<void> {
+export async function fireConfetti(
+  kind: 'perfect' | 'record',
+  canvas?: HTMLCanvasElement | null,
+): Promise<void> {
   if (!motionOk()) return
   const lib = (await import('canvas-confetti')).default
   const confetti = canvas ? lib.create(canvas, { resize: true }) : lib

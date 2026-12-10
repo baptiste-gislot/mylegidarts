@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { fetchAll } from './fetchAll'
-import { supabase } from './supabaseClient'
 import type { DuelSession } from './headToHead'
+import { supabase } from './supabaseClient'
 import type { DuelStatRow, SessionRow, SessionStatRow } from './useLeague'
 
 /** Taille de page de l'historique, en sessions (une partie = 1 à N sessions). */
@@ -43,7 +43,11 @@ export function useSessionHistory() {
     if (!supabase) return
     const channel = supabase
       .channel('history-changes')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, () => void load(limit))
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'sessions' },
+        () => void load(limit),
+      )
       .subscribe()
     return () => {
       void supabase?.removeChannel(channel)

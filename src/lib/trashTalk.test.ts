@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flopLine, praise, trashTalk, volleyComment, type Punchline } from './trashTalk'
+import { flopLine, type Punchline, praise, trashTalk, volleyComment } from './trashTalk'
 
 const taunt = (threshold: number, text = `pique ≤ ${threshold}`): Punchline => ({
   kind: 'taunt',

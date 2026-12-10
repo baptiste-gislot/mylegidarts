@@ -1,5 +1,5 @@
-import { sessionTotal, volleys } from './scoring'
 import type { Dart } from './scoring'
+import { sessionTotal, volleys } from './scoring'
 
 /** Nombre de sessions prises en compte pour la forme récente. */
 export const FORM_WINDOW = 5

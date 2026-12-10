@@ -8,8 +8,9 @@
     "start": "next start",
     "icons": "node scripts/make-icons.mjs",
     "test": "vitest run",
-    "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "lint": "biome check",
+    "typecheck": "tsc --noEmit",
+    "format": "biome check --write"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -20,6 +21,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@serwist/turbopack": "^9.6.0",
     "@types/canvas-confetti": "^1.9.0",
     "@types/node": "^22.20.7",
@@ -27,8 +29,6 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "esbuild": "^0.28.2",
-    "eslint": "^10.16.0",
-    "eslint-config-next": "^16.5.1",
     "serwist": "^9.6.0",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"

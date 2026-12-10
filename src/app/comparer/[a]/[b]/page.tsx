@@ -8,10 +8,10 @@ import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { SetupNotice } from '@/components/SetupNotice'
 import { gameLabel } from '@/lib/gameCatalog'
 import { headToHead } from '@/lib/headToHead'
-import { consistency, recentForm } from '@/lib/profileStats'
-import { bestVolley, count180s } from '@/lib/scoring'
-import type { Dart } from '@/lib/scoring'
 import { useLeagueContext } from '@/lib/LeagueProvider'
+import { consistency, recentForm } from '@/lib/profileStats'
+import type { Dart } from '@/lib/scoring'
+import { bestVolley, count180s } from '@/lib/scoring'
 import type { GameMode, SessionRow } from '@/lib/useLeague'
 import { useHeadToHeadRows, usePlayerSessions } from '@/lib/useSessions'
 
@@ -93,7 +93,12 @@ export default function ComparerPage() {
     { label: 'record', a: sideA?.record ?? null, b: sideB?.record ?? null, better: 'high' },
     { label: 'moyenne', a: sideA?.average ?? null, b: sideB?.average ?? null, better: 'high' },
     { label: 'forme (5 dern.)', a: sideA?.form ?? null, b: sideB?.form ?? null, better: 'high' },
-    { label: 'volée max', a: sideA?.bestVolley ?? null, b: sideB?.bestVolley ?? null, better: 'high' },
+    {
+      label: 'volée max',
+      a: sideA?.bestVolley ?? null,
+      b: sideB?.bestVolley ?? null,
+      better: 'high',
+    },
     {
       label: 'pts / fléchette',
       a: sideA?.perDart ?? null,
@@ -166,12 +171,15 @@ export default function ComparerPage() {
         )}
         {duel ? (
           <p className="versus-duel">
-            <span className="versus-duel__score">{duel.wins}</span> victoire{duel.wins > 1 ? 's' : ''}
+            <span className="versus-duel__score">{duel.wins}</span> victoire
+            {duel.wins > 1 ? 's' : ''}
             {draws > 0 && ` · ${draws} nul${draws > 1 ? 's' : ''}`} ·{' '}
-            <span className="versus-duel__score">{duel.losses}</span> défaite{duel.losses > 1 ? 's' : ''}
+            <span className="versus-duel__score">{duel.losses}</span> défaite
+            {duel.losses > 1 ? 's' : ''}
             <span className="versus-duel__hint">
               {' '}
-              (du point de vue de {playerA.name}, sur {duel.played} partie{duel.played > 1 ? 's' : ''})
+              (du point de vue de {playerA.name}, sur {duel.played} partie
+              {duel.played > 1 ? 's' : ''})
             </span>
           </p>
         ) : (
@@ -198,11 +206,19 @@ export default function ComparerPage() {
           <div className="versus-heatmaps">
             <div>
               <p className="versus-heatmaps__name">{playerA.name}</p>
-              {sideA ? <DartHeatmap darts={sideA.darts} /> : <p className="empty">Aucune session.</p>}
+              {sideA ? (
+                <DartHeatmap darts={sideA.darts} />
+              ) : (
+                <p className="empty">Aucune session.</p>
+              )}
             </div>
             <div>
               <p className="versus-heatmaps__name">{playerB.name}</p>
-              {sideB ? <DartHeatmap darts={sideB.darts} /> : <p className="empty">Aucune session.</p>}
+              {sideB ? (
+                <DartHeatmap darts={sideB.darts} />
+              ) : (
+                <p className="empty">Aucune session.</p>
+              )}
             </div>
           </div>
         </section>

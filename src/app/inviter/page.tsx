@@ -1,8 +1,8 @@
 'use client'
 
+import QRCode from 'qrcode'
 import { useEffect, useRef, useState } from 'react'
 import { PLAYERS_LINKS, SectionNav } from '@/components/SectionNav'
-import QRCode from 'qrcode'
 
 /**
  * QR code d'installation, à afficher (ou imprimer) près de la cible :

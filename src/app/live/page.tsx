@@ -2,24 +2,24 @@
 
 import Link from 'next/link'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
-import { SectionNav, historyLinks } from '@/components/SectionNav'
+import { historyLinks, SectionNav } from '@/components/SectionNav'
 import { SetupNotice } from '@/components/SetupNotice'
+import { SIDE_LABEL, type Side, teamPlayers } from '@/lib/fletanque'
+import { isTurnGame, TURN_GAMES } from '@/lib/gameCatalog'
 import {
-  DARTS_PER_SESSION,
-  DARTS_PER_VOLLEY,
-  VOLLEYS_PER_SESSION,
-  dartLabel,
-  sessionTotal,
-} from '@/lib/scoring'
-import { SIDE_LABEL, teamPlayers, type Side } from '@/lib/fletanque'
-import { replay301 } from '@/lib/play301'
-import { TURN_GAMES, isTurnGame } from '@/lib/gameCatalog'
-import {
-  useLiveMatches,
   type LiveMatch,
   type LiveMatchFletanque,
   type LiveMatchTurn,
+  useLiveMatches,
 } from '@/lib/liveMatch'
+import { replay301 } from '@/lib/play301'
+import {
+  DARTS_PER_SESSION,
+  DARTS_PER_VOLLEY,
+  dartLabel,
+  sessionTotal,
+  VOLLEYS_PER_SESSION,
+} from '@/lib/scoring'
 import { supabase } from '@/lib/supabaseClient'
 
 export default function LivePage() {
@@ -36,8 +36,8 @@ export default function LivePage() {
         <div className="empty">
           <p className="empty__title">Aucune partie en cours</p>
           <p>
-            Dès que quelqu’un lance une partie dans l’onglet{' '}
-            <Link href="/tirer">Jouer</Link>, elle apparaîtra ici en direct.
+            Dès que quelqu’un lance une partie dans l’onglet <Link href="/tirer">Jouer</Link>, elle
+            apparaîtra ici en direct.
           </p>
         </div>
       </div>
@@ -102,7 +102,15 @@ function LiveFletanqueCard({ match, flet }: { match: LiveMatch; flet: LiveMatchF
 }
 
 /** Le direct d'un jeu au tour par tour : le résumé calculé par le tireur. */
-function LiveTurnCard({ match, turn, label }: { match: LiveMatch; turn: LiveMatchTurn; label: string }) {
+function LiveTurnCard({
+  match,
+  turn,
+  label,
+}: {
+  match: LiveMatch
+  turn: LiveMatchTurn
+  label: string
+}) {
   return (
     <section className="live-card" aria-live="polite">
       <div className="live-card__head">
@@ -169,7 +177,10 @@ function LiveScoreCard({ match }: { match: LiveMatch }) {
         {match.players.map((player, i) => {
           const darts = match.darts[i] ?? []
           const active = !finished && i === currentPlayerIndex
-          const volleyStart = active && !powers ? currentRound * DARTS_PER_VOLLEY : darts.length - (darts.length % DARTS_PER_VOLLEY || DARTS_PER_VOLLEY)
+          const volleyStart =
+            active && !powers
+              ? currentRound * DARTS_PER_VOLLEY
+              : darts.length - (darts.length % DARTS_PER_VOLLEY || DARTS_PER_VOLLEY)
           const lastVolley = darts.slice(Math.max(0, volleyStart))
           const power = powers?.byPlayer[i]
 
@@ -184,13 +195,14 @@ function LiveScoreCard({ match }: { match: LiveMatch }) {
                 </span>
                 <span className="board__record">
                   {power && (
-                    <span title={power.title} className={power.used ? 'live-power live-power--used' : 'live-power'}>
+                    <span
+                      title={power.title}
+                      className={power.used ? 'live-power live-power--used' : 'live-power'}
+                    >
                       {power.emoji}{' '}
                     </span>
                   )}
-                  {lastVolley.length > 0
-                    ? lastVolley.map(dartLabel).join(' ')
-                    : 'pas encore tiré'}
+                  {lastVolley.length > 0 ? lastVolley.map(dartLabel).join(' ') : 'pas encore tiré'}
                 </span>
               </span>
               <span className="board__points">

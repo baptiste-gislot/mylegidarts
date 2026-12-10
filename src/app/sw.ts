@@ -1,5 +1,5 @@
 import { defaultCache } from '@serwist/turbopack/worker'
-import { Serwist, type PrecacheEntry, type SerwistGlobalConfig } from 'serwist'
+import { type PrecacheEntry, Serwist, type SerwistGlobalConfig } from 'serwist'
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {

@@ -1,12 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Side } from './fletanque'
-import type { PlayerView } from './turnGames'
 import { channelHealthy, onReconnectHints, useWatchdog } from './realtimeHealth'
 import type { Dart } from './scoring'
 import { supabase } from './supabaseClient'
+import type { PlayerView } from './turnGames'
 import type { GameMode } from './useLeague'
 
 /** Résumé pouvoirs calculé côté tireur : le spectateur l'affiche tel quel. */
@@ -209,6 +209,7 @@ export function useLiveMatches(): LiveMatch[] {
   }, [resync])
   useWatchdog(watchdogCheck)
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: epoch reconstruit le canal après une coupure
   useEffect(() => {
     if (!supabase) return
     let alive = true
@@ -238,9 +239,7 @@ export function useLiveMatches(): LiveMatch[] {
           const known = freshest.get(match.id)
           if (!known || match.updatedAt >= known.updatedAt) freshest.set(match.id, match)
         }
-        setMatches(
-          [...freshest.values()].sort((a, b) => a.startedAt.localeCompare(b.startedAt)),
-        )
+        setMatches([...freshest.values()].sort((a, b) => a.startedAt.localeCompare(b.startedAt)))
       })
       .subscribe((status) => {
         if (!alive) return

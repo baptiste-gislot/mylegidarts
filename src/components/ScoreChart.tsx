@@ -29,12 +29,15 @@ export function ScoreChart({ sessions }: ScoreChartProps) {
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Évolution des scores de partie">
         {/* repères discrets : ligne de base et niveau du record */}
         <line x1={PAD.left} y1={y(0)} x2={W - PAD.right} y2={y(0)} className="chart__grid" />
-        <line x1={PAD.left} y1={y(max)} x2={W - PAD.right} y2={y(max)} className="chart__grid chart__grid--dashed" />
-
-        <polyline
-          className="chart__line"
-          points={points.map((p) => `${p.cx},${p.cy}`).join(' ')}
+        <line
+          x1={PAD.left}
+          y1={y(max)}
+          x2={W - PAD.right}
+          y2={y(max)}
+          className="chart__grid chart__grid--dashed"
         />
+
+        <polyline className="chart__line" points={points.map((p) => `${p.cx},${p.cy}`).join(' ')} />
 
         {points.map((p, i) => (
           <circle
@@ -51,7 +54,12 @@ export function ScoreChart({ sessions }: ScoreChartProps) {
         ))}
 
         {/* labels sélectifs : le record et le dernier score */}
-        <text x={points[recordIndex].cx} y={points[recordIndex].cy - 7} className="chart__label" textAnchor="middle">
+        <text
+          x={points[recordIndex].cx}
+          y={points[recordIndex].cy - 7}
+          className="chart__label"
+          textAnchor="middle"
+        >
           {max}
         </text>
         {recordIndex !== points.length - 1 && (

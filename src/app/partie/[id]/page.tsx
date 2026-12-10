@@ -6,10 +6,10 @@ import { DeleteMatchButton } from '@/components/DeleteMatchButton'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { SetupNotice } from '@/components/SetupNotice'
 import { SIDE_LABEL, type Side } from '@/lib/fletanque'
-import { TURN_GAMES, isTurnGame } from '@/lib/gameCatalog'
-import { dartLabel, sessionTotal, volleys } from '@/lib/scoring'
-import { POWER_BY_ID, groupBySizes } from '@/lib/powers'
+import { isTurnGame, TURN_GAMES } from '@/lib/gameCatalog'
 import { useLeagueContext } from '@/lib/LeagueProvider'
+import { groupBySizes, POWER_BY_ID } from '@/lib/powers'
+import { dartLabel, sessionTotal, volleys } from '@/lib/scoring'
 import { useMatchSessions } from '@/lib/useSessions'
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', {
@@ -119,9 +119,7 @@ export default function PartiePage() {
   const mode = matchSessions[0]?.mode ?? 'volees'
   const turnGame = isTurnGame(mode) ? TURN_GAMES[mode] : null
   const winner =
-    is301 || turnGame
-      ? (matchSessions.find((s) => s.won) ?? matchSessions[0])
-      : matchSessions[0]
+    is301 || turnGame ? (matchSessions.find((s) => s.won) ?? matchSessions[0]) : matchSessions[0]
   const isDuel = matchSessions.length > 1
 
   const title = turnGame
@@ -132,12 +130,12 @@ export default function PartiePage() {
           .join(' et ')}`
       : `${turnGame.label} — Partie abandonnée`
     : is301
-    ? matchSessions.some((s) => s.won)
-      ? `301 — Victoire de ${nameById.get(winner.player_id) ?? '?'}`
-      : '301 — Partie abandonnée'
-    : isDuel
-      ? `Victoire de ${nameById.get(winner.player_id) ?? '?'}`
-      : `Partie solo de ${nameById.get(winner.player_id) ?? '?'}`
+      ? matchSessions.some((s) => s.won)
+        ? `301 — Victoire de ${nameById.get(winner.player_id) ?? '?'}`
+        : '301 — Partie abandonnée'
+      : isDuel
+        ? `Victoire de ${nameById.get(winner.player_id) ?? '?'}`
+        : `Partie solo de ${nameById.get(winner.player_id) ?? '?'}`
 
   return (
     <div className="stack">
@@ -177,8 +175,7 @@ export default function PartiePage() {
             </div>
             {power && session.powers && (
               <p className="match-detail__power">
-                {power.emoji} « {power.title} »
-                {copied ? ` → copie de « ${copied.title} »` : ''} —{' '}
+                {power.emoji} « {power.title} »{copied ? ` → copie de « ${copied.title} »` : ''} —{' '}
                 {session.powers.used ? 'utilisé' : 'gardé en poche'}
                 {session.powers.bonus > 0 && ` · bonus +${session.powers.bonus}`}
               </p>
@@ -195,7 +192,11 @@ export default function PartiePage() {
                     <span className="volley-line__darts">{volley.map(dartLabel).join('  ')}</span>
                     {/* Hors défi et 301, la somme d'une volée ne veut rien dire. */}
                     {!turnGame && (
-                      <span className={volleyTotal === 180 ? 'volley-line__total b--180' : 'volley-line__total'}>
+                      <span
+                        className={
+                          volleyTotal === 180 ? 'volley-line__total b--180' : 'volley-line__total'
+                        }
+                      >
                         {volleyTotal}
                       </span>
                     )}

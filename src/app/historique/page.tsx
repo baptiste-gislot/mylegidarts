@@ -1,13 +1,13 @@
 'use client'
 
 import Link from 'next/link'
-import { SectionNav, historyLinks } from '@/components/SectionNav'
+import { historyLinks, SectionNav } from '@/components/SectionNav'
 import { SetupNotice } from '@/components/SetupNotice'
 import { SIDE_LABEL, type Side } from '@/lib/fletanque'
-import { TURN_GAMES, isTurnGame } from '@/lib/gameCatalog'
+import { isTurnGame, TURN_GAMES } from '@/lib/gameCatalog'
+import { useLeagueContext } from '@/lib/LeagueProvider'
 import { useLiveMatches } from '@/lib/liveMatch'
 import { groupByMatch } from '@/lib/matches'
-import { useLeagueContext } from '@/lib/LeagueProvider'
 import { useSessionHistory } from '@/lib/useSessions'
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', {
@@ -95,10 +95,10 @@ export default function HistoriquePage() {
                       : turnGame
                         ? turnGame.label
                         : is301
-                        ? '301'
-                        : withPowers
-                          ? 'Défi 4 volées · 🃏 Pouvoirs'
-                          : 'Défi 4 volées'}
+                          ? '301'
+                          : withPowers
+                            ? 'Défi 4 volées · 🃏 Pouvoirs'
+                            : 'Défi 4 volées'}
                     {isFletanque
                       ? ' · 2 contre 2'
                       : group.sessions.length > 1

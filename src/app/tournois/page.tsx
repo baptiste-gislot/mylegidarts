@@ -1,30 +1,39 @@
 'use client'
 
-import { useMemo, useState } from 'react'
 import Link from 'next/link'
+import { useMemo, useState } from 'react'
 import { SetupNotice } from '@/components/SetupNotice'
 import { useToast } from '@/components/Toaster'
-import { TournamentBoard, poolName } from '@/components/TournamentBoard'
+import { poolName, TournamentBoard } from '@/components/TournamentBoard'
 import { gameLabel } from '@/lib/gameCatalog'
 import { useLeagueContext } from '@/lib/LeagueProvider'
+import { shuffle } from '@/lib/random'
 import {
-  MIN_TOURNAMENT_PLAYERS,
-  TOURNAMENT_MODES,
   drawPools,
+  MIN_TOURNAMENT_PLAYERS,
   replayTournament,
+  TOURNAMENT_MODES,
   type TournamentMode,
   type TournamentView,
 } from '@/lib/tournament'
-import { shuffle } from '@/lib/random'
 import { useTournamentSessions, useTournaments } from '@/lib/useTournaments'
 
 const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' })
-const dateFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })
+const dateFormat = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+})
 
 export default function TournoisPage() {
   const { players, loading, error, configured } = useLeagueContext()
-  const { tournaments, error: tournamentsError, createTournament, updateTournament, deleteTournament } =
-    useTournaments()
+  const {
+    tournaments,
+    error: tournamentsError,
+    createTournament,
+    updateTournament,
+    deleteTournament,
+  } = useTournaments()
   const ids = useMemo(() => (tournaments ?? []).map((t) => t.id), [tournaments])
   const sessions = useTournamentSessions(ids)
 
@@ -37,7 +46,13 @@ export default function TournoisPage() {
   }
 
   const views = new Map<string, TournamentView>(
-    tournaments.map((t) => [t.id, replayTournament(t, sessions.filter((s) => s.tournament_id === t.id))]),
+    tournaments.map((t) => [
+      t.id,
+      replayTournament(
+        t,
+        sessions.filter((s) => s.tournament_id === t.id),
+      ),
+    ]),
   )
   // Un seul tournoi à la fois : le plus récent qui n'a pas encore de vainqueur.
   const current = tournaments.find((t) => !views.get(t.id)!.finished) ?? null
@@ -82,7 +97,11 @@ export default function TournoisPage() {
 function CreateTournament({
   onCreate,
 }: {
-  onCreate: (name: string, mode: TournamentMode, pools: string[][]) => Promise<{ id: string } | { error: string }>
+  onCreate: (
+    name: string,
+    mode: TournamentMode,
+    pools: string[][],
+  ) => Promise<{ id: string } | { error: string }>
 }) {
   const { players } = useLeagueContext()
   const toast = useToast()
@@ -169,7 +188,9 @@ function CreateTournament({
                 aria-pressed={on}
                 className={on ? 'chip chip--on' : 'chip'}
                 onClick={() =>
-                  setSelected((current) => (on ? current.filter((id) => id !== p.id) : [...current, p.id]))
+                  setSelected((current) =>
+                    on ? current.filter((id) => id !== p.id) : [...current, p.id],
+                  )
                 }
               >
                 {p.name}
@@ -185,7 +206,11 @@ function CreateTournament({
         </p>
       )}
 
-      <button type="submit" className="button-primary" disabled={!enough || busy || name.trim() === ''}>
+      <button
+        type="submit"
+        className="button-primary"
+        disabled={!enough || busy || name.trim() === ''}
+      >
         {busy
           ? 'Tirage des poules…'
           : enough
@@ -195,4 +220,3 @@ function CreateTournament({
     </form>
   )
 }
-

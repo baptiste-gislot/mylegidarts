@@ -1,65 +1,65 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DartInput } from '@/components/DartInput'
-import { LastVolley } from '@/components/LastVolley'
 import { useDialog } from '@/components/Dialog'
-import { TurnGameScorer } from '@/components/TurnGameScorer'
-import { SetupNotice } from '@/components/SetupNotice'
+import { LastVolley } from '@/components/LastVolley'
 import { RollingNumber } from '@/components/RollingNumber'
+import { SetupNotice } from '@/components/SetupNotice'
 import { SoundToggle } from '@/components/SoundToggle'
-import {
-  DARTS_PER_SESSION,
-  DARTS_PER_VOLLEY,
-  PERFECT_VOLLEY,
-  VOLLEYS_PER_SESSION,
-  dartLabel,
-  dartValue,
-  sessionTotal,
-  type Dart,
-} from '@/lib/scoring'
 import { useToast } from '@/components/Toaster'
+import { TurnGameScorer } from '@/components/TurnGameScorer'
 import { fireConfetti, vibrate } from '@/lib/effects'
 import {
-  PLAYERS_PER_MATCH,
-  POINTS_OPTIONS,
-  SIDE_LABEL,
-  TARGET_SCORE,
   drawOpener,
+  type FletanqueEvent,
   migrateFletanqueJournal,
   otherSide,
+  PLAYERS_PER_MATCH,
+  POINTS_OPTIONS,
   replayFletanque,
+  SIDE_LABEL,
+  type Side,
   sessionFletanque,
+  TARGET_SCORE,
   teamOf,
   teamPlayers,
-  type FletanqueEvent,
-  type Side,
 } from '@/lib/fletanque'
-import { TURN_GAMES, TURN_GAME_IDS, gameLabel, isTurnGame } from '@/lib/gameCatalog'
+import { gameLabel, isTurnGame, TURN_GAME_IDS, TURN_GAMES } from '@/lib/gameCatalog'
 import { drawKillerNumbers } from '@/lib/games/killer'
 import { drawShanghaiTargets, type ShanghaiState } from '@/lib/games/shanghai'
+import { useLeagueContext } from '@/lib/LeagueProvider'
 import { useLiveMatchPublisher } from '@/lib/liveMatch'
-import { shuffle } from '@/lib/random'
 import { IN_PROGRESS_KEY, IN_PROGRESS_MAX_AGE_MS } from '@/lib/matchInProgress'
 import { padVolley, replay301, START_301 } from '@/lib/play301'
-import type { TurnSetup } from '@/lib/turnGames'
 import {
-  POWER_BY_ID,
   canActivate,
   drawAssignments,
+  type MatchEvent,
+  POWER_BY_ID,
+  type PowerEvent,
+  type PowerId,
   replayPowers,
   sessionPowers,
   virageOptions,
-  type MatchEvent,
-  type PowerEvent,
-  type PowerId,
 } from '@/lib/powers'
+import { shuffle } from '@/lib/random'
+import {
+  DARTS_PER_SESSION,
+  DARTS_PER_VOLLEY,
+  type Dart,
+  dartLabel,
+  dartValue,
+  PERFECT_VOLLEY,
+  sessionTotal,
+  VOLLEYS_PER_SESSION,
+} from '@/lib/scoring'
 import { signatureUrl } from '@/lib/signatures'
 import { fanfare, playSignature, say, soundsEnabled, thock } from '@/lib/sound'
 import { volleyComment } from '@/lib/trashTalk'
-import { useLeagueContext } from '@/lib/LeagueProvider'
+import type { TurnSetup } from '@/lib/turnGames'
 import type { GameMode, PlayerRow, TournamentLink } from '@/lib/useLeague'
 
 /** Nom d'annonce : le surnom s'il existe, sinon le prénom. */
@@ -90,8 +90,6 @@ interface Announcement {
 }
 
 const SECTORS = Array.from({ length: 20 }, (_, i) => i + 1)
-
-
 
 interface StoredMatch {
   matchId: string
@@ -340,12 +338,12 @@ export default function TirerPage() {
     const done = withTurn
       ? turnReplay.finished
       : withFletanque
-      ? fletReplay.finished
-      : withPowers
-        ? powersReplay.finished
-        : gameMode === '301'
-          ? replays.some((r) => r.finished)
-          : thrown === order.length * DARTS_PER_SESSION
+        ? fletReplay.finished
+        : withPowers
+          ? powersReplay.finished
+          : gameMode === '301'
+            ? replays.some((r) => r.finished)
+            : thrown === order.length * DARTS_PER_SESSION
     publish({
       id: matchId,
       startedAt,
@@ -378,10 +376,8 @@ export default function TirerPage() {
                 return { emoji: def.emoji, title: def.title, used: held === null }
               }),
               totals: powersReplay.totals,
-              current:
-                powersReplay.current?.player ?? powersReplay.pendingHole?.player ?? null,
-              round:
-                powersReplay.current?.round ?? powersReplay.pendingHole?.round ?? 0,
+              current: powersReplay.current?.player ?? powersReplay.pendingHole?.player ?? null,
+              round: powersReplay.current?.round ?? powersReplay.pendingHole?.round ?? 0,
             },
           }
         : {}),
@@ -447,7 +443,6 @@ export default function TirerPage() {
     return map
   }, [stats])
 
-
   // Verrou d'enregistrement : empêche d'insérer deux fois la même partie.
   const savedRef = useRef(false)
 
@@ -456,6 +451,7 @@ export default function TirerPage() {
   // fête son vainqueur via le flash « Gagné ! » ; avec pouvoirs, pas de
   // record à fêter (partie hors classement), mais un vainqueur quand même.
   const celebratedRef = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: annonce déclenchée une seule fois à la fin de partie, pas à chaque rendu
   useEffect(() => {
     if (gameMode !== 'volees') return
     const withPowers = powersActive && powersReplay !== null
@@ -502,11 +498,11 @@ export default function TirerPage() {
         ? `${stageName(winner)} remporte la partie !`
         : `Égalité entre ${winnerNames.join(' et ')} !`,
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, started, order, dartsByPlayer, bestByPlayer, players, powersActive, powersReplay])
 
   // Sacre de la flétanque : l'équipe gagnante sort sur le thème d'un des siens.
   const fletCelebratedRef = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: annonce déclenchée une seule fois à la fin de partie, pas à chaque rendu
   useEffect(() => {
     if (gameMode !== 'fletanque' || !started || fletReplay === null || !fletReplay.finished) {
       fletCelebratedRef.current = false
@@ -525,11 +521,11 @@ export default function TirerPage() {
         fletReplay.scores[side]
       } à ${fletReplay.scores[otherSide(side)]} !`,
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameMode, started, fletReplay, players, order])
 
   // Fin d'un jeu au tour par tour : le vainqueur sort sur son thème.
   const turnCelebratedRef = useRef(false)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: annonce déclenchée une seule fois à la fin de partie, pas à chaque rendu
   useEffect(() => {
     if (!turnActive || turnReplay === null || !turnReplay.finished || turnGame === null) {
       turnCelebratedRef.current = false
@@ -543,9 +539,7 @@ export default function TirerPage() {
     const winners = turnReplay.winners.map((i) => players.find((p) => p.id === order[i]))
     const label = TURN_GAMES[turnGame].label
     announce({
-      lead: turnReplay.lastNote?.text.startsWith('Shanghai')
-        ? 'Shanghai !'
-        : '',
+      lead: turnReplay.lastNote?.text.startsWith('Shanghai') ? 'Shanghai !' : '',
       signature: winners.length === 1 ? signatureOf(winners[0]) : null,
       relay:
         winners.length === 1
@@ -554,7 +548,6 @@ export default function TirerPage() {
             ? `Égalité au ${label} entre ${winners.map((w) => stageName(w)).join(' et ')} !`
             : `Fin du ${label}.`,
     })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turnActive, turnReplay, turnGame, players, order])
 
   if (!configured) return <SetupNotice />
@@ -577,12 +570,12 @@ export default function TirerPage() {
     (turnActive && turnReplay !== null
       ? turnReplay.finished
       : fletanqueActive && fletReplay !== null
-      ? fletReplay.finished
-      : powersActive && powersReplay !== null
-        ? powersReplay.finished
-        : gameMode === '301'
-          ? replays.some((r) => r.finished)
-          : thrownCount === totalDarts)
+        ? fletReplay.finished
+        : powersActive && powersReplay !== null
+          ? powersReplay.finished
+          : gameMode === '301'
+            ? replays.some((r) => r.finished)
+            : thrownCount === totalDarts)
 
   // Les volées alternent entre joueurs : volée 1 de chacun, puis volée 2, etc.
   // (en 301, les volées écourtées sont complétées par des ratés neutres,
@@ -670,7 +663,7 @@ export default function TirerPage() {
         teamPlayers(side)
           .map((i) => players.find((p) => p.id === lineup[i])?.name ?? '?')
           .join(' & ')
-      ;([0, 1] as Side[]).forEach((side) => toast(`${SIDE_LABEL[side]} : ${roster(side)}`))
+      for (const side of [0, 1] as Side[]) toast(`${SIDE_LABEL[side]} : ${roster(side)}`)
       // Tirage au sort de l'équipe qui ouvre, comme au but en pétanque.
       const opener = drawOpener()
       setFletOpener(opener)
@@ -746,9 +739,7 @@ export default function TirerPage() {
     for (let i = 0; i < after.turns.length; i++) {
       if (full(after.turns[i]) && (before.turns[i] === undefined || !full(before.turns[i]))) {
         const turn = after.turns[i]
-        const volleyIndex = after.turns
-          .slice(0, i)
-          .filter((t) => t.player === turn.player).length
+        const volleyIndex = after.turns.slice(0, i).filter((t) => t.player === turn.player).length
         return after.effectiveVolleyTotals[turn.player][volleyIndex]
       }
     }
@@ -825,7 +816,8 @@ export default function TirerPage() {
 
   /** Une fléchette dans un jeu au tour par tour : le moteur dit ce qu'elle a changé. */
   function throwTurnDart(dart: Dart) {
-    if (turnGame === null || turnSetup === null || turnReplay === null || turnReplay.finished) return
+    if (turnGame === null || turnSetup === null || turnReplay === null || turnReplay.finished)
+      return
     thock(dart.sector === 0 ? 'miss' : dart.sector === 25 && dart.mult === 2 ? 'bull' : 'normal')
     vibrate(12)
     const next = [...turnJournal, dart]
@@ -837,7 +829,10 @@ export default function TirerPage() {
     const lead = after.lastNote
       ? after.lastNote.text
           .replace('{lanceur}', nameAt(thrower))
-          .replace('{cible}', after.lastNote.target !== undefined ? nameAt(after.lastNote.target) : '')
+          .replace(
+            '{cible}',
+            after.lastNote.target !== undefined ? nameAt(after.lastNote.target) : '',
+          )
       : ''
     if (!after.volleyClosed || after.current === null || order.length < 2) {
       if (lead) announce({ lead })
@@ -850,7 +845,11 @@ export default function TirerPage() {
     if (turnGame === 'shanghai' && after.round > turnReplay.round) {
       const target = (after.state as ShanghaiState).targets[after.round]
       const manche = `Manche ${after.round + 1} : on vise le ${target} !`
-      announce({ lead: lead ? `${lead} ${manche}` : manche, signature: firstTurn ? signatureOf(nextPlayer) : null, relay })
+      announce({
+        lead: lead ? `${lead} ${manche}` : manche,
+        signature: firstTurn ? signatureOf(nextPlayer) : null,
+        relay,
+      })
       return
     }
     announce({ lead, signature: firstTurn ? signatureOf(nextPlayer) : null, relay })
@@ -1019,7 +1018,8 @@ export default function TirerPage() {
     // En flétanque, aucune fléchette n'est notée : la ligne porte le score de
     // l'équipe du joueur et le déroulé des mènes.
     const fletRows = fletanqueActive && fletReplay !== null ? sessionFletanque(fletReplay) : null
-    const turnEntry = turnActive && turnReplay !== null && turnGame !== null ? TURN_GAMES[turnGame] : null
+    const turnEntry =
+      turnActive && turnReplay !== null && turnGame !== null ? TURN_GAMES[turnGame] : null
     const entries = order.map((playerId, i) =>
       turnEntry !== null && turnReplay !== null
         ? {
@@ -1029,32 +1029,32 @@ export default function TirerPage() {
             won: turnReplay.winners.includes(i),
           }
         : fletRows !== null && fletReplay !== null
-        ? {
-            playerId,
-            darts: [],
-            total: fletReplay.scores[teamOf(i)],
-            won: fletReplay.winner === teamOf(i),
-            fletanque: fletRows[i],
-          }
-        : powersRows !== null && powersReplay !== null
           ? {
               playerId,
-              darts: powersReplay.dartsByPlayer[i],
-              total: powersReplay.totals[i],
-              powers: powersRows[i],
+              darts: [],
+              total: fletReplay.scores[teamOf(i)],
+              won: fletReplay.winner === teamOf(i),
+              fletanque: fletRows[i],
             }
-          : gameMode === '301'
+          : powersRows !== null && powersReplay !== null
             ? {
                 playerId,
-                darts: dartsByPlayer[i],
-                total: replays[i].scored,
-                won: replays[i].finished,
+                darts: powersReplay.dartsByPlayer[i],
+                total: powersReplay.totals[i],
+                powers: powersRows[i],
               }
-            : {
-                playerId,
-                darts: dartsByPlayer[i],
-                total: sessionTotal(dartsByPlayer[i]),
-              },
+            : gameMode === '301'
+              ? {
+                  playerId,
+                  darts: dartsByPlayer[i],
+                  total: replays[i].scored,
+                  won: replays[i].finished,
+                }
+              : {
+                  playerId,
+                  darts: dartsByPlayer[i],
+                  total: sessionTotal(dartsByPlayer[i]),
+                },
     )
     const err = await saveSessions(
       entries,
@@ -1115,7 +1115,12 @@ export default function TirerPage() {
             Le résultat s’inscrira au tournoi dès l’enregistrement de la partie.
           </p>
         </section>
-        <button type="button" className="button-primary" onClick={start} disabled={!first || !second}>
+        <button
+          type="button"
+          className="button-primary"
+          onClick={start}
+          disabled={!first || !second}
+        >
           Lancer la rencontre
         </button>
         <Link
@@ -1219,10 +1224,9 @@ export default function TirerPage() {
           {gameMode === 'fletanque' && (
             <p className="mode-hint">
               La pétanque aux fléchettes : deux contre deux, trois fléchettes chacun, et le
-              cochonnet c’est le centre de la cible. L’équipe qui n’a pas le point relance
-              jusqu’à le reprendre ; à la fin de la mène, elle marque autant de points qu’elle
-              a de fléchettes devant la meilleure adverse. Premier à {TARGET_SCORE}. Hors
-              classement.
+              cochonnet c’est le centre de la cible. L’équipe qui n’a pas le point relance jusqu’à
+              le reprendre ; à la fin de la mène, elle marque autant de points qu’elle a de
+              fléchettes devant la meilleure adverse. Premier à {TARGET_SCORE}. Hors classement.
             </p>
           )}
           {gameMode === 'volees' && (
@@ -1249,7 +1253,8 @@ export default function TirerPage() {
         </section>
         <section>
           <h2 className="section-title">
-            <span className="step">2</span> {gameMode === 'fletanque' ? 'Les quatre joueurs' : 'Qui tire ?'}
+            <span className="step">2</span>{' '}
+            {gameMode === 'fletanque' ? 'Les quatre joueurs' : 'Qui tire ?'}
           </h2>
           <p className="mode-hint mode-hint--lead">
             {gameMode === 'fletanque'
@@ -1260,11 +1265,7 @@ export default function TirerPage() {
             {players.map((p) => {
               const position = order.indexOf(p.id)
               const badge =
-                position === -1
-                  ? ''
-                  : gameMode === 'fletanque'
-                    ? '✓ '
-                    : `${position + 1}. `
+                position === -1 ? '' : gameMode === 'fletanque' ? '✓ ' : `${position + 1}. `
               return (
                 <button
                   key={p.id}
@@ -1280,12 +1281,7 @@ export default function TirerPage() {
             })}
           </div>
         </section>
-        <button
-          type="button"
-          className="button-primary"
-          disabled={missing > 0}
-          onClick={start}
-        >
+        <button type="button" className="button-primary" disabled={missing > 0} onClick={start}>
           {startLabel}
         </button>
       </div>
@@ -1361,12 +1357,12 @@ export default function TirerPage() {
             {turnGame !== null
               ? `Fin de partie — ${TURN_GAMES[turnGame].label}`
               : gameMode === 'fletanque'
-              ? 'Fin de partie — Flétanque'
-              : gameMode === '301'
-                ? 'Fin de partie — 301'
-                : powersActive
-                  ? 'Fin de partie — Pouvoirs'
-                  : 'Fin de partie'}
+                ? 'Fin de partie — Flétanque'
+                : gameMode === '301'
+                  ? 'Fin de partie — 301'
+                  : powersActive
+                    ? 'Fin de partie — Pouvoirs'
+                    : 'Fin de partie'}
           </h2>
           <div className="recap">
             {recap.map((line) => (
@@ -1408,7 +1404,12 @@ export default function TirerPage() {
             L’enregistrement a échoué : {saveError}
           </p>
         )}
-        <button type="button" className="button-primary" disabled={saving} onClick={() => void save()}>
+        <button
+          type="button"
+          className="button-primary"
+          disabled={saving}
+          onClick={() => void save()}
+        >
           {saving ? 'Enregistrement…' : 'Enregistrer les scores'}
         </button>
         <button type="button" className="button-ghost" onClick={() => void abandon()}>
@@ -1552,7 +1553,10 @@ export default function TirerPage() {
     const index = globalVolley - 1
     const player = index % order.length
     const round = Math.floor(index / order.length)
-    const darts = (dartsByPlayer[player] ?? []).slice(round * DARTS_PER_VOLLEY, (round + 1) * DARTS_PER_VOLLEY)
+    const darts = (dartsByPlayer[player] ?? []).slice(
+      round * DARTS_PER_VOLLEY,
+      (round + 1) * DARTS_PER_VOLLEY,
+    )
     return darts.length > 0 ? { player, darts } : null
   })()
   const slotCount = activeTurn ? activeTurn.size : DARTS_PER_VOLLEY
@@ -1614,7 +1618,11 @@ export default function TirerPage() {
           return (
             <li
               key={playerId}
-              className={i === currentPlayerIndex ? 'scoreboard__row scoreboard__row--active' : 'scoreboard__row'}
+              className={
+                i === currentPlayerIndex
+                  ? 'scoreboard__row scoreboard__row--active'
+                  : 'scoreboard__row'
+              }
               aria-current={i === currentPlayerIndex ? 'step' : undefined}
             >
               <span className="scoreboard__name">{player?.name}</span>
@@ -1788,7 +1796,11 @@ export default function TirerPage() {
         })()}
 
       <DartInput
-        volley={activeTurn ? activeTurn.darts : Array.from({ length: slotCount }, (_, i) => currentVolley[i] ?? null)}
+        volley={
+          activeTurn
+            ? activeTurn.darts
+            : Array.from({ length: slotCount }, (_, i) => currentVolley[i] ?? null)
+        }
         onThrow={throwDart}
         onUndo={undo}
         undoDisabled={

@@ -14,7 +14,13 @@ import {
 
 let clock = 0
 /** Une rencontre jouée au défi : les deux totaux. */
-function played(slot: string, a: string, totalA: number, b: string, totalB: number): TournamentSession[] {
+function played(
+  slot: string,
+  a: string,
+  totalA: number,
+  b: string,
+  totalB: number,
+): TournamentSession[] {
   const created_at = new Date(Date.UTC(2026, 9, 19, 12, 0, clock++)).toISOString()
   return [
     { player_id: a, total: totalA, won: null, tournament_slot: slot, created_at },
@@ -65,7 +71,11 @@ describe('composition', () => {
   })
 
   it('nomme les tours depuis la finale', () => {
-    expect([1, 2, 3].map((r) => roundLabel(r, 3))).toEqual(['Quarts de finale', 'Demi-finales', 'Finale'])
+    expect([1, 2, 3].map((r) => roundLabel(r, 3))).toEqual([
+      'Quarts de finale',
+      'Demi-finales',
+      'Finale',
+    ])
   })
 })
 
@@ -86,7 +96,10 @@ describe('poules', () => {
   })
 
   it('n’ouvre pas le tableau tant qu’une poule n’est pas finie', () => {
-    const view = replayTournament(def([['a', 'b', 'c']]), played(poolSlot(0, 'a', 'b'), 'a', 1, 'b', 0))
+    const view = replayTournament(
+      def([['a', 'b', 'c']]),
+      played(poolSlot(0, 'a', 'b'), 'a', 1, 'b', 0),
+    )
     expect(view.poolsComplete).toBe(false)
     expect(view.bracket).toEqual([])
     expect(playableRencontres(view)).toHaveLength(2)
@@ -167,8 +180,20 @@ describe('tableau', () => {
   it('juge les autres jeux au vainqueur désigné', () => {
     const t = def([['a', 'b']], { mode: 'cricket' })
     const view = replayTournament(t, [
-      { player_id: 'a', total: 90, won: false, tournament_slot: poolSlot(0, 'a', 'b'), created_at: '2026-10-19T12:00:00Z' },
-      { player_id: 'b', total: 40, won: true, tournament_slot: poolSlot(0, 'a', 'b'), created_at: '2026-10-19T12:00:00Z' },
+      {
+        player_id: 'a',
+        total: 90,
+        won: false,
+        tournament_slot: poolSlot(0, 'a', 'b'),
+        created_at: '2026-10-19T12:00:00Z',
+      },
+      {
+        player_id: 'b',
+        total: 40,
+        won: true,
+        tournament_slot: poolSlot(0, 'a', 'b'),
+        created_at: '2026-10-19T12:00:00Z',
+      },
     ])
     expect(view.pools[0].standings[0].player).toBe('b')
   })

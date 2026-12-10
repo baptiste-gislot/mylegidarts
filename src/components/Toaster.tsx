@@ -40,7 +40,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
       {children}
       <div className="toasts" role="status" aria-live="polite">
         {toasts.map((toast) => (
-          <div key={toast.id} className={`toast toast--${toast.tone}${toast.leaving ? ' toast--leaving' : ''}`}>
+          <div
+            key={toast.id}
+            className={`toast toast--${toast.tone}${toast.leaving ? ' toast--leaving' : ''}`}
+          >
             {toast.message}
           </div>
         ))}

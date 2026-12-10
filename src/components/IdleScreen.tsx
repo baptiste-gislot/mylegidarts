@@ -1,15 +1,15 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { PlayerAvatar } from './PlayerAvatar'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import { hasMatchInProgress } from '@/lib/matchInProgress'
 import { MIN_RANKED_GAMES } from '@/lib/ranking'
 import { computeRecords } from '@/lib/records'
-import { monthKey, type PlayerRow } from '@/lib/useLeague'
 import { playableRencontres, replayTournament } from '@/lib/tournament'
+import { monthKey, type PlayerRow } from '@/lib/useLeague'
 import { useAllSessionStats } from '@/lib/useSessions'
 import { useTournamentSessions, useTournaments } from '@/lib/useTournaments'
+import { PlayerAvatar } from './PlayerAvatar'
 
 /** Délai sans souris ni clavier avant que l'écran d'attente prenne l'antenne. */
 const IDLE_DELAY_MS = 2 * 60 * 1000
@@ -112,7 +112,8 @@ function IdleScreen() {
   const latest = tournaments?.[0]
   const tournamentView =
     latest && tournamentSessions ? replayTournament(latest, tournamentSessions) : null
-  const upcoming = tournamentView && !tournamentView.finished ? playableRencontres(tournamentView).slice(0, 4) : []
+  const upcoming =
+    tournamentView && !tournamentView.finished ? playableRencontres(tournamentView).slice(0, 4) : []
 
   const slides: Slide[] = [
     ...(upcoming.length > 0 ? (['tournoi'] as const) : []),

@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import type { Dart } from './scoring'
 import {
-  POWERS,
   canActivate,
   drawAssignments,
+  type MatchEvent,
+  POWERS,
+  type PowerId,
   replayPowers,
   sessionPowers,
   virageOptions,
-  type MatchEvent,
-  type PowerId,
 } from './powers'
+import type { Dart } from './scoring'
 
 function d(sector: number, mult: 1 | 2 | 3 = 1): MatchEvent {
   return { kind: 'dart', dart: { sector, mult } as Dart }
@@ -86,11 +86,7 @@ describe('rab (Mélissa) — volée supplémentaire sous 30 points', () => {
 describe('relances — trous comblés par la fléchette suivante', () => {
   it('controle : le raté est retiré puis rejoué', () => {
     const assignments: PowerId[] = ['controle', 'bug']
-    const journal: MatchEvent[] = [
-      d(20),
-      d(0),
-      { kind: 'power', power: 'controle', actor: A },
-    ]
+    const journal: MatchEvent[] = [d(20), d(0), { kind: 'power', power: 'controle', actor: A }]
     let replay = replayPowers(2, assignments, journal)
     expect(replay.pendingHole).toEqual({ player: A, round: 0 })
     expect(replay.current).toBeNull()
@@ -169,9 +165,7 @@ describe('mutations — bug et simulation', () => {
 
   it('simulation refusée si la dernière fléchette n’est pas un raté', () => {
     const assignments: PowerId[] = ['simulation', 'bug']
-    expect(
-      canActivate(2, assignments, [d(5)], { power: 'simulation', actor: A }).ok,
-    ).toBe(false)
+    expect(canActivate(2, assignments, [d(5)], { power: 'simulation', actor: A }).ok).toBe(false)
   })
 })
 
@@ -331,16 +325,30 @@ describe('virage (Mathieu) — case voisine après sa volée', () => {
   })
 
   it('ne propose rien sur une volée de ratés, et n’offre que la sortie de l’anneau aux triples', () => {
-    const missTurn = { player: A, size: 3, round: 0, darts: [
-      { sector: 0, mult: 1 }, { sector: 0, mult: 1 }, { sector: 0, mult: 1 },
-    ] as Dart[] }
+    const missTurn = {
+      player: A,
+      size: 3,
+      round: 0,
+      darts: [
+        { sector: 0, mult: 1 },
+        { sector: 0, mult: 1 },
+        { sector: 0, mult: 1 },
+      ] as Dart[],
+    }
     expect(virageOptions(missTurn)).toHaveLength(0)
     expect(
       canActivate(2, assignments, volley([0], [0], [0]), { power: 'virage', actor: A }).ok,
     ).toBe(false)
-    const tripleTurn = { player: A, size: 3, round: 0, darts: [
-      { sector: 20, mult: 3 }, { sector: 0, mult: 1 }, { sector: 0, mult: 1 },
-    ] as Dart[] }
+    const tripleTurn = {
+      player: A,
+      size: 3,
+      round: 0,
+      darts: [
+        { sector: 20, mult: 3 },
+        { sector: 0, mult: 1 },
+        { sector: 0, mult: 1 },
+      ] as Dart[],
+    }
     const moves = virageOptions(tripleTurn).map((o) => `${o.dart.sector}x${o.dart.mult}`)
     // Un T20 peut glisser vers T19 (secteur voisin) ou retomber en S20 (le
     // fil), mais jamais sauter en double : la zone double n'est pas voisine.
@@ -405,9 +413,7 @@ describe('ticket (Thomas) — refuse le pouvoir qui vient d’être activé', ()
 
   it('refuse quand la dernière action est une fléchette, et un copie annulé ne donne rien', () => {
     const assignments: PowerId[] = ['controle', 'copie', 'ticket']
-    expect(
-      canActivate(3, assignments, volley([5]), { power: 'ticket', actor: 2 }).ok,
-    ).toBe(false)
+    expect(canActivate(3, assignments, volley([5]), { power: 'ticket', actor: 2 }).ok).toBe(false)
 
     const journal: MatchEvent[] = [
       d(0),

@@ -15,7 +15,15 @@ const OMEGA = (2 * Math.PI) / RESPONSE
  * `from` : la valeur d'où partir au premier affichage (0 pour un décompte qui
  * monte à l'apparition) ; sans elle, le premier affichage est immédiat.
  */
-export function RollingNumber({ value, from, className }: { value: number; from?: number; className?: string }) {
+export function RollingNumber({
+  value,
+  from,
+  className,
+}: {
+  value: number
+  from?: number
+  className?: string
+}) {
   const ref = useRef<HTMLSpanElement>(null)
   /** Valeur affichée, fractionnaire pendant le défilement. */
   const shown = useRef<number | null>(from ?? null)
@@ -28,7 +36,11 @@ export function RollingNumber({ value, from, className }: { value: number; from?
       shown.current = v
       el.textContent = String(Math.round(v))
     }
-    if (origin === null || origin === value || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (
+      origin === null ||
+      origin === value ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
       show(value)
       return
     }

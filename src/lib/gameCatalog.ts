@@ -7,7 +7,13 @@ import { cricketRules } from './games/cricket'
 import { killerRules } from './games/killer'
 import { shanghaiRules } from './games/shanghai'
 import type { Dart } from './scoring'
-import { replayTurnGame, type PlayerView, type TurnReplay, type TurnRules, type TurnSetup } from './turnGames'
+import {
+  type PlayerView,
+  replayTurnGame,
+  type TurnReplay,
+  type TurnRules,
+  type TurnSetup,
+} from './turnGames'
 
 export const TURN_GAME_IDS = ['cricket', 'clock', 'killer', 'shanghai'] as const
 export type TurnGameId = (typeof TURN_GAME_IDS)[number]
@@ -39,7 +45,8 @@ const points = (total: number) => `${total} pt${total > 1 ? 's' : ''}`
 export const TURN_GAMES: Record<TurnGameId, TurnGameEntry> = {
   cricket: {
     label: 'Cricket',
-    pitch: 'Fermez 15 à 20 et le bull, marquez sur ce que les autres n’ont pas fermé. 20 volées maximum.',
+    pitch:
+      'Fermez 15 à 20 et le bull, marquez sur ce que les autres n’ont pas fermé. 20 volées maximum.',
     ...bind(cricketRules),
     totalLabel: points,
   },
@@ -48,17 +55,21 @@ export const TURN_GAMES: Record<TurnGameId, TurnGameEntry> = {
     pitch: 'De 1 à 20 dans l’ordre, puis le bull. Le premier qui boucle le tour gagne.',
     ...bind(clockRules),
     totalLabel: (total) =>
-      total >= CLOCK_STEPS ? 'tour bouclé' : `arrêté au ${clockTarget(total) === 25 ? 'bull' : clockTarget(total)}`,
+      total >= CLOCK_STEPS
+        ? 'tour bouclé'
+        : `arrêté au ${clockTarget(total) === 25 ? 'bull' : clockTarget(total)}`,
   },
   killer: {
     label: 'Killer',
-    pitch: 'Un numéro chacun, une seule vie. Touchez votre double pour devenir killer, puis éliminez les autres sur leur double.',
+    pitch:
+      'Un numéro chacun, une seule vie. Touchez votre double pour devenir killer, puis éliminez les autres sur leur double.',
     ...bind(killerRules),
     totalLabel: (total) => (total === 0 ? 'éliminé' : 'survivant'),
   },
   shanghai: {
     label: 'Shanghai',
-    pitch: 'Sept manches, une par numéro. Simple, double et triple dans la même volée : victoire immédiate.',
+    pitch:
+      'Sept manches, une par numéro. Simple, double et triple dans la même volée : victoire immédiate.',
     ...bind(shanghaiRules),
     totalLabel: points,
   },

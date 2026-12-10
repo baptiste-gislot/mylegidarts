@@ -22,11 +22,12 @@ PWA de leaderboard de fléchettes. Le défi : **4 volées de 3 fléchettes**, sa
 
 ## Développement
 
-Tests (Vitest), lint (ESLint) et types sont vérifiés par la CI GitHub Actions à chaque push :
+Tests (Vitest), lint et formatage (Biome) et types sont vérifiés par la CI GitHub Actions à chaque push :
 
 ```bash
-npm test         # tests unitaires du cœur métier (scoring, 301, flétanque, parties)
-npm run lint
+npm test          # tests unitaires du cœur métier (scoring, 301, flétanque, parties)
+npm run lint      # Biome : lint, formatage et ordre des imports
+npm run format    # Biome : corrige ce qui peut l'être automatiquement
 npm run typecheck
 ```
 

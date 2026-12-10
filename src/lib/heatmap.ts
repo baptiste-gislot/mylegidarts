@@ -1,7 +1,9 @@
 import type { Dart, Mult } from '@/lib/scoring'
 
 /** Ordre des secteurs sur une cible réelle, dans le sens horaire, le 20 en haut. */
-export const BOARD_SECTORS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5] as const
+export const BOARD_SECTORS = [
+  20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5,
+] as const
 
 /** Clé d'un segment de la cible : `20:3` = T20, `25:1` = 25, `25:2` = bull. */
 export function heatKey(sector: number, mult: Mult): string {

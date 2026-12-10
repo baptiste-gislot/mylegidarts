@@ -25,7 +25,7 @@ export function SectionNav({ label, links }: { label: string; links: SectionLink
             className={active ? 'segmented__option segmented__option--on' : 'segmented__option'}
             aria-current={active ? 'page' : undefined}
           >
-            {link.live && <span className="live-dot" aria-label="en direct" />}
+            {link.live && <span className="live-dot" role="img" aria-label="en direct" />}
             {link.label}
           </Link>
         )

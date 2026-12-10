@@ -7,13 +7,7 @@
 // les cas particuliers (trou de relance restauré, pouvoir redisponible)
 // retombent juste automatiquement.
 
-import {
-  DARTS_PER_VOLLEY,
-  VOLLEYS_PER_SESSION,
-  dartValue,
-  type Dart,
-  type Mult,
-} from './scoring'
+import { DARTS_PER_VOLLEY, type Dart, dartValue, type Mult, VOLLEYS_PER_SESSION } from './scoring'
 
 export type PowerId =
   | 'controle'
@@ -146,7 +140,8 @@ export const POWERS: PowerDef[] = [
     persona: 'Léa — Fashion victime',
     emoji: '👠',
     title: 'Défilé',
-    description: 'Un joueur pose en mannequin : +15 points pour Léa par fléchette totalement ratée.',
+    description:
+      'Un joueur pose en mannequin : +15 points pour Léa par fléchette totalement ratée.',
     param: 'cible',
   },
   {
@@ -421,8 +416,7 @@ function replayInternals(
         const previous = index > 0 ? turns[index - 1] : null
         if (!previous) break
         const diff =
-          turnTotal(previous, state.triplesDoubleRounds) -
-          turnTotal(own, state.triplesDoubleRounds)
+          turnTotal(previous, state.triplesDoubleRounds) - turnTotal(own, state.triplesDoubleRounds)
         if (diff > 0) state.fixedBonuses[event.actor] += diff
         break
       }
@@ -501,8 +495,9 @@ export function replayPowers(
     }
   }
 
-  const totals = Array.from({ length: playerCount }, (_, p) =>
-    effectiveVolleyTotals[p].reduce((sum, t) => sum + t, 0) + bonuses[p],
+  const totals = Array.from(
+    { length: playerCount },
+    (_, p) => effectiveVolleyTotals[p].reduce((sum, t) => sum + t, 0) + bonuses[p],
   )
 
   const finished = state.currentTurn >= turns.length && state.hole === null
@@ -654,7 +649,8 @@ export function canActivate(
       if (event.slot !== undefined && event.dart !== undefined) {
         const dart = event.dart
         const legal = options.some(
-          (o) => o.slot === event.slot && o.dart.sector === dart.sector && o.dart.mult === dart.mult,
+          (o) =>
+            o.slot === event.slot && o.dart.sector === dart.sector && o.dart.mult === dart.mult,
         )
         if (!legal) return refuse('Ce déplacement n’est pas une case voisine.')
       }
@@ -665,10 +661,9 @@ export function canActivate(
       if (state.ticketRounds.get(event.actor)?.has(round))
         return refuse('Déjà un ticket refusé cette manche.')
       const lastEvent = journal[journal.length - 1]
-      if (!lastEvent || lastEvent.kind !== 'power' || lastEvent.power === 'ticket')
+      if (lastEvent?.kind !== 'power' || lastEvent.power === 'ticket')
         return refuse('Valable juste après l’activation d’un pouvoir adverse.')
-      if (lastEvent.actor === event.actor)
-        return refuse('On ne refuse pas son propre ticket.')
+      if (lastEvent.actor === event.actor) return refuse('On ne refuse pas son propre ticket.')
       return { ok: true }
     }
   }

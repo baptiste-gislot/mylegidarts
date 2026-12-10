@@ -12,7 +12,9 @@ export function hasMatchInProgress(): boolean {
     const raw = localStorage.getItem(IN_PROGRESS_KEY)
     if (!raw) return false
     const { startedAt } = JSON.parse(raw) as { startedAt?: string }
-    return startedAt !== undefined && Date.now() - new Date(startedAt).getTime() < IN_PROGRESS_MAX_AGE_MS
+    return (
+      startedAt !== undefined && Date.now() - new Date(startedAt).getTime() < IN_PROGRESS_MAX_AGE_MS
+    )
   } catch {
     return false
   }

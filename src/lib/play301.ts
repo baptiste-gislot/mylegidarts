@@ -1,4 +1,4 @@
-import { dartValue, volleys, type Dart } from './scoring'
+import { type Dart, dartValue, volleys } from './scoring'
 
 export const START_301 = 301
 

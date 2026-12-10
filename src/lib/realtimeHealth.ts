@@ -7,8 +7,8 @@
 // 3. un chien de garde périodique rattrape tous les cas que 1 et 2 ratent
 //    (timers gelés par iOS, callbacks perdus, socket zombie).
 
-import { useEffect } from 'react'
 import type { RealtimeChannel } from '@supabase/supabase-js'
+import { useEffect } from 'react'
 import { supabase } from './supabaseClient'
 
 /** Fréquence du chien de garde : la reprise sans interaction est garantie sous ce délai. */

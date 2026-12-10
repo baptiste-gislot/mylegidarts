@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest'
 import {
   DARTS_PER_PLAYER,
   DARTS_PER_TEAM,
-  PLAYERS_PER_MATCH,
-  TARGET_SCORE,
-  migrateFletanqueJournal,
-  replayFletanque,
-  otherSide,
-  sessionFletanque,
-  teamOf,
   type FletanqueEvent,
+  migrateFletanqueJournal,
+  otherSide,
+  PLAYERS_PER_MATCH,
+  replayFletanque,
   type Side,
+  sessionFletanque,
+  TARGET_SCORE,
+  teamOf,
 } from './fletanque'
 
 /** Le décompte d'une mène : l'équipe qui la prend et ses fléchettes devant. */

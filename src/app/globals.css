@@ -42,13 +42,33 @@
   /* Ressort sans rebond (amortissement critique, réponse 0,35 s), pour ce
      qui se déplace d'une place à une autre : interrompu en route, il repart
      de là où il est. */
-  --ease-spring: linear(0, 0.075, 0.227, 0.39, 0.536, 0.656, 0.75, 0.821, 0.873, 0.911, 0.938, 0.957, 0.971, 0.98, 0.986, 0.991, 0.994, 0.996, 1);
+  --ease-spring: linear(
+    0,
+    0.075,
+    0.227,
+    0.39,
+    0.536,
+    0.656,
+    0.75,
+    0.821,
+    0.873,
+    0.911,
+    0.938,
+    0.957,
+    0.971,
+    0.98,
+    0.986,
+    0.991,
+    0.994,
+    0.996,
+    1
+  );
   --dur-spring: 450ms;
   --radius: 6px;
   /* Le biseau des bandeaux d'incrustation, en largeur de pente. */
   --bevel: 12px;
   /* L'emoji en dernier : Chromium ne s'y rabat que pour les glyphes absents des autres. */
-  --font-display-stack: var(--font-display), 'Arial Narrow', sans-serif, var(--font-emoji);
+  --font-display-stack: var(--font-display), "Arial Narrow", sans-serif, var(--font-emoji);
   --font-body-stack: var(--font-body), system-ui, sans-serif, var(--font-emoji);
 }
 
@@ -1372,7 +1392,11 @@ button.board__row {
 /* Activable maintenant : liséré doré, comme une carte qu'on peut abattre. */
 .power-chip--ready {
   border-color: color-mix(in srgb, var(--gold) 65%, var(--line));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 10%, var(--surface)), var(--surface));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gold) 10%, var(--surface)),
+    var(--surface)
+  );
   color: var(--text);
 }
 
@@ -1439,7 +1463,11 @@ button.board__row {
 /* L'équipe qui tient le point : liséré doré, comme le leader du tableau. */
 .flet-team--point {
   border-color: color-mix(in srgb, var(--gold) 65%, var(--line));
-  background: linear-gradient(180deg, color-mix(in srgb, var(--gold) 9%, var(--surface)), var(--surface));
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--gold) 9%, var(--surface)),
+    var(--surface)
+  );
 }
 
 .flet-team__head {
@@ -1523,7 +1551,9 @@ button.board__row {
   font-size: var(--fs-lead);
   padding: 16px 12px;
   cursor: pointer;
-  transition: background 100ms ease, border-color 100ms ease;
+  transition:
+    background 100ms ease,
+    border-color 100ms ease;
 }
 
 .flet-outcome:active {
@@ -3170,12 +3200,12 @@ body:has(.scorer) .toast.toast--leaving {
   transition: transform var(--dur-spring) var(--ease-spring);
 }
 
-.option-switch[aria-checked='true'] .option-switch__track {
+.option-switch[aria-checked="true"] .option-switch__track {
   background: var(--gold);
   border-color: var(--gold);
 }
 
-.option-switch[aria-checked='true'] .option-switch__thumb {
+.option-switch[aria-checked="true"] .option-switch__thumb {
   transform: translateX(20px);
   background: var(--bg);
 }
@@ -3185,7 +3215,7 @@ body:has(.scorer) .toast.toast--leaving {
   width: 26px;
 }
 
-.option-switch[aria-checked='true']:active .option-switch__thumb {
+.option-switch[aria-checked="true"]:active .option-switch__thumb {
   transform: translateX(16px);
 }
 
@@ -3518,7 +3548,7 @@ body:has(.scorer) .toast.toast--leaving {
 }
 
 .fixture-card__side--won .fixture-card__name::after {
-  content: ' ✓';
+  content: " ✓";
   color: var(--gold);
 }
 
@@ -3849,7 +3879,11 @@ html:has(.attente) {
   grid-template-rows: auto 1fr auto;
   padding: clamp(20px, 3vw, 40px) clamp(20px, 5vw, 72px);
   background:
-    radial-gradient(120% 80% at 85% 0%, color-mix(in srgb, var(--raised) 70%, transparent), transparent 60%),
+    radial-gradient(
+      120% 80% at 85% 0%,
+      color-mix(in srgb, var(--raised) 70%, transparent),
+      transparent 60%
+    ),
     var(--bg);
   cursor: none;
 }
@@ -4135,7 +4169,7 @@ html:has(.attente) {
 }
 
 .attente__segment::after {
-  content: '';
+  content: "";
   position: absolute;
   inset: 0;
   background: var(--gold);

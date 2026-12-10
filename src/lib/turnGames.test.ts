@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { CLOCK_STEPS, clockRules } from './games/aroundTheClock'
 import { CRICKET_ROUNDS, cricketRules } from './games/cricket'
-import { KILLER_LIVES, drawKillerNumbers, killerRules } from './games/killer'
-import { SHANGHAI_ROUNDS, drawShanghaiTargets, shanghaiRules } from './games/shanghai'
+import { drawKillerNumbers, KILLER_LIVES, killerRules } from './games/killer'
+import { drawShanghaiTargets, SHANGHAI_ROUNDS, shanghaiRules } from './games/shanghai'
 import type { Dart } from './scoring'
 import { replayTurnGame } from './turnGames'
 
@@ -57,7 +57,18 @@ describe('Cricket', () => {
   })
 
   it('sacre celui qui a tout fermé avec au moins autant de points', () => {
-    const journal = [T(20), T(19), T(18), ...misses(3), T(17), T(16), T(15), ...misses(3), D(25), S(25)]
+    const journal = [
+      T(20),
+      T(19),
+      T(18),
+      ...misses(3),
+      T(17),
+      T(16),
+      T(15),
+      ...misses(3),
+      D(25),
+      S(25),
+    ]
     const replay = replayTurnGame(cricketRules, 2, {}, journal)
     expect(replay.finished).toBe(true)
     expect(replay.winners).toEqual([0])
@@ -140,7 +151,13 @@ describe('Shanghai', () => {
   it('vise les numéros tirés au sort, manche après manche', () => {
     const targets = [17, 4, 9, 12, 1, 20, 6]
     // Joueur 0 : un 17 en manche 1 (le 1 ne compte plus), puis joueur 1, puis le 4.
-    const replay = replayTurnGame(shanghaiRules, 2, { targets }, [S(17), S(1), S(1), ...misses(3), D(4)])
+    const replay = replayTurnGame(shanghaiRules, 2, { targets }, [
+      S(17),
+      S(1),
+      S(1),
+      ...misses(3),
+      D(4),
+    ])
     expect(replay.round).toBe(1)
     expect(replay.state.points[0]).toBe(17 + 8)
   })

@@ -216,7 +216,10 @@ export function roundLabel(round: number, rounds: number): string {
 
 // ---------- Rejeu ----------
 
-export function replayTournament(def: TournamentDef, sessions: TournamentSession[]): TournamentView {
+export function replayTournament(
+  def: TournamentDef,
+  sessions: TournamentSession[],
+): TournamentView {
   const bySlot = new Map<string, TournamentSession[]>()
   for (const s of sessions) {
     if (!s.tournament_slot) continue
@@ -229,14 +232,32 @@ export function replayTournament(def: TournamentDef, sessions: TournamentSession
     const rencontres: Rencontre[] = []
     for (let i = 0; i < members.length; i++) {
       for (let j = i + 1; j < members.length; j++) {
-        rencontres.push(settle(def, poolSlot(index, members[i], members[j]), members[i], members[j], bySlot, false))
+        rencontres.push(
+          settle(
+            def,
+            poolSlot(index, members[i], members[j]),
+            members[i],
+            members[j],
+            bySlot,
+            false,
+          ),
+        )
       }
     }
 
     const lines = new Map<string, PoolLine>(
       members.map((player) => [
         player,
-        { player, played: 0, wins: 0, draws: 0, losses: 0, points: 0, scored: 0, forfeit: def.forfeits.includes(player) },
+        {
+          player,
+          played: 0,
+          wins: 0,
+          draws: 0,
+          losses: 0,
+          points: 0,
+          scored: 0,
+          forfeit: def.forfeits.includes(player),
+        },
       ]),
     )
     for (const r of rencontres) {
@@ -261,7 +282,9 @@ export function replayTournament(def: TournamentDef, sessions: TournamentSession
     for (const line of lines.values()) line.points = line.wins + line.draws / 2
 
     const direct = (x: string, y: string) =>
-      rencontres.find((r) => r.status === 'jouee' && ((r.a === x && r.b === y) || (r.a === y && r.b === x)))?.winner
+      rencontres.find(
+        (r) => r.status === 'jouee' && ((r.a === x && r.b === y) || (r.a === y && r.b === x)),
+      )?.winner
     const standings = [...lines.values()].sort((x, y) => {
       if (x.forfeit !== y.forfeit) return Number(x.forfeit) - Number(y.forfeit)
       if (y.points !== x.points) return y.points - x.points
@@ -290,7 +313,12 @@ export function replayTournament(def: TournamentDef, sessions: TournamentSession
     const atRank = pools
       .map((p) => p.standings[rank])
       .filter((line): line is PoolLine => line !== undefined && !line.forfeit)
-      .sort((x, y) => y.points - x.points || y.scored - x.scored || drawKey(def.id, x.player) - drawKey(def.id, y.player))
+      .sort(
+        (x, y) =>
+          y.points - x.points ||
+          y.scored - x.scored ||
+          drawKey(def.id, x.player) - drawKey(def.id, y.player),
+      )
     qualifiers.push(...atRank.map((line) => line.player))
   }
 
@@ -336,7 +364,14 @@ export function replayTournament(def: TournamentDef, sessions: TournamentSession
       const b = y.player
       if (x.settled && y.settled && (a === null || b === null)) {
         // Exemption, ou rencontre vidée par un double forfait.
-        rencontres.push({ slot, a, b, status: a === null && b === null ? 'forfait' : 'exempt', winner: a ?? b, scores: null })
+        rencontres.push({
+          slot,
+          a,
+          b,
+          status: a === null && b === null ? 'forfait' : 'exempt',
+          winner: a ?? b,
+          scores: null,
+        })
       } else {
         rencontres.push(settle(def, slot, a, b, bySlot, true))
       }
@@ -355,7 +390,8 @@ export function replayTournament(def: TournamentDef, sessions: TournamentSession
 
 /** Les rencontres qu'on peut lancer maintenant, poules puis tableau. */
 export function playableRencontres(view: TournamentView): Rencontre[] {
-  return [...view.pools.flatMap((p) => p.rencontres), ...view.bracket.flatMap((r) => r.rencontres)].filter(
-    (r) => r.status === 'a_jouer',
-  )
+  return [
+    ...view.pools.flatMap((p) => p.rencontres),
+    ...view.bracket.flatMap((r) => r.rencontres),
+  ].filter((r) => r.status === 'a_jouer')
 }

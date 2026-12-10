@@ -20,7 +20,13 @@ interface Step {
  * du mois écoulé (une fois par appareil). C'est une fenêtre modale : le
  * classement reste derrière, assombri, et Échap ou un clic à côté la referme.
  */
-export function MonthPodium({ players, stats }: { players: PlayerRow[]; stats: PlayerMonthStats[] }) {
+export function MonthPodium({
+  players,
+  stats,
+}: {
+  players: PlayerRow[]
+  stats: PlayerMonthStats[]
+}) {
   const [visible, setVisible] = useState(false)
   const [closing, setClosing] = useState(false)
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -43,6 +49,7 @@ export function MonthPodium({ players, stats }: { players: PlayerRow[]; stats: P
     [players, stats, previousMonth],
   )
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: le podium ne se joue qu’une fois par mois écoulé
   useEffect(() => {
     if (podium.length === 0) return
     if (localStorage.getItem(SEEN_KEY) === previousMonth) return
@@ -50,7 +57,6 @@ export function MonthPodium({ players, stats }: { players: PlayerRow[]; stats: P
     void say(
       `Le podium de ${monthFormat.format(previousMonthDate)} : ${podium[0].name}, champion du mois !`,
     )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [podium.length, previousMonth])
 
   useEffect(() => {

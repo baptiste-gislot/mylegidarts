@@ -88,9 +88,7 @@ export function fanfare(kind: 'perfect' | 'record'): void {
   const ac = audio()
   if (!ac) return
   const notes =
-    kind === 'perfect'
-      ? [523.25, 659.25, 783.99, 1046.5]
-      : [392, 523.25, 659.25, 783.99, 1046.5]
+    kind === 'perfect' ? [523.25, 659.25, 783.99, 1046.5] : [392, 523.25, 659.25, 783.99, 1046.5]
   notes.forEach((frequency, i) => {
     const t = ac.currentTime + i * 0.11
     const osc = ac.createOscillator()

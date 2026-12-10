@@ -1,12 +1,12 @@
 'use client'
 
-import { useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRef, useState } from 'react'
+import { useDialog } from '@/components/Dialog'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { PLAYERS_LINKS, SectionNav } from '@/components/SectionNav'
 import { SetupNotice } from '@/components/SetupNotice'
 import { Sheet } from '@/components/Sheet'
-import { useDialog } from '@/components/Dialog'
 import { useToast } from '@/components/Toaster'
 import {
   DELETE_CODE_INPUT,
@@ -202,7 +202,9 @@ export default function JoueursPage() {
                   <span className="board__who">
                     <span className="board__name">
                       {player.name}
-                      {player.nickname && <em className="board__nickname"> « {player.nickname} »</em>}
+                      {player.nickname && (
+                        <em className="board__nickname"> « {player.nickname} »</em>
+                      )}
                     </span>
                     <span className="board__record">
                       {count} partie{count > 1 ? 's' : ''}
@@ -236,14 +238,24 @@ export default function JoueursPage() {
             {managed.nickname ? 'Changer le surnom' : 'Donner un surnom'}
           </button>
           <button type="button" className="sheet__action" onClick={() => pickSignature(managed)}>
-            {managed.signature_path ? 'Remplacer la signature sonore' : 'Ajouter une signature sonore (MP3)'}
+            {managed.signature_path
+              ? 'Remplacer la signature sonore'
+              : 'Ajouter une signature sonore (MP3)'}
           </button>
           {managed.signature_path && (
             <>
-              <button type="button" className="sheet__action" onClick={() => listenSignature(managed)}>
+              <button
+                type="button"
+                className="sheet__action"
+                onClick={() => listenSignature(managed)}
+              >
                 Écouter la signature
               </button>
-              <button type="button" className="sheet__action" onClick={() => void removeSignature(managed)}>
+              <button
+                type="button"
+                className="sheet__action"
+                onClick={() => void removeSignature(managed)}
+              >
                 Retirer la signature
               </button>
             </>

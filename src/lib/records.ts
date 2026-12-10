@@ -5,7 +5,10 @@ import type { PlayerMonthStats, SessionStatRow } from './useLeague'
 export const MIN_MONTH_SESSIONS = MIN_RANKED_GAMES
 
 /** Sous-ensembles des vues suffisants pour calculer les records. */
-type RecordSession = Pick<SessionStatRow, 'player_id' | 'total' | 'best_volley' | 'count_180' | 'created_at'>
+type RecordSession = Pick<
+  SessionStatRow,
+  'player_id' | 'total' | 'best_volley' | 'count_180' | 'created_at'
+>
 type RecordMonth = Pick<PlayerMonthStats, 'player_id' | 'month' | 'sessions_count' | 'sum_total'>
 
 export interface RecordEntry {
@@ -24,9 +27,13 @@ export interface RecordEntry {
 }
 
 /** Détenteurs d'un maximum : tous les joueurs dont la valeur atteint le max. */
-function holders<T>(items: T[], playerOf: (item: T) => string, valueOf: (item: T) => number): { ids: string[]; value: number } {
-  const best = Math.max(...items.map(valueOf))
-  const ids = [...new Set(items.filter((i) => valueOf(i) === best).map(playerOf))]
+function holders<T>(
+  items: T[],
+  playerOf: (item: T) => string,
+  scoreOf: (item: T) => number,
+): { ids: string[]; value: number } {
+  const best = Math.max(...items.map(scoreOf))
+  const ids = [...new Set(items.filter((i) => scoreOf(i) === best).map(playerOf))]
   return { ids, value: best }
 }
 
@@ -58,7 +65,11 @@ export function computeRecords(
   const ordered = [...rows].sort((x, y) => x.created_at.localeCompare(y.created_at))
   const records: RecordEntry[] = []
 
-  const bestSession = holders(ordered, (r) => r.player_id, (r) => r.total)
+  const bestSession = holders(
+    ordered,
+    (r) => r.player_id,
+    (r) => r.total,
+  )
   records.push({
     id: 'session',
     icon: '🏆',
@@ -68,7 +79,11 @@ export function computeRecords(
     date: ordered.find((r) => r.total === bestSession.value)!.created_at,
   })
 
-  const bestVolley = holders(ordered, (r) => r.player_id, (r) => r.best_volley)
+  const bestVolley = holders(
+    ordered,
+    (r) => r.player_id,
+    (r) => r.best_volley,
+  )
   records.push({
     id: 'volley',
     icon: '🎯',
@@ -89,7 +104,11 @@ export function computeRecords(
   }
   const careerRows = [...careers.entries()]
 
-  const most180 = holders(careerRows, ([id]) => id, ([, c]) => c.count180)
+  const most180 = holders(
+    careerRows,
+    ([id]) => id,
+    ([, c]) => c.count180,
+  )
   if (most180.value > 0) {
     records.push({
       id: '180',
@@ -100,7 +119,11 @@ export function computeRecords(
     })
   }
 
-  const streaks = holders(careerRows, ([id]) => id, ([, c]) => longestStreak(c.totals))
+  const streaks = holders(
+    careerRows,
+    ([id]) => id,
+    ([, c]) => longestStreak(c.totals),
+  )
   if (streaks.value >= 2) {
     records.push({
       id: 'streak',
@@ -114,8 +137,15 @@ export function computeRecords(
 
   const eligibleMonths = months.filter((m) => m.sessions_count >= MIN_MONTH_SESSIONS)
   if (eligibleMonths.length > 0) {
-    const withAverage = eligibleMonths.map((m) => ({ ...m, average: Math.round(m.sum_total / m.sessions_count) }))
-    const bestMonth = holders(withAverage, (m) => m.player_id, (m) => m.average)
+    const withAverage = eligibleMonths.map((m) => ({
+      ...m,
+      average: Math.round(m.sum_total / m.sessions_count),
+    }))
+    const bestMonth = holders(
+      withAverage,
+      (m) => m.player_id,
+      (m) => m.average,
+    )
     records.push({
       id: 'month-average',
       icon: '📈',
@@ -131,7 +161,11 @@ export function computeRecords(
     ? Object.entries(gameCounts)
     : careerRows.map(([id, c]) => [id, c.sessions])
   if (sessionCounts.length > 0) {
-    const mostSessions = holders(sessionCounts, ([id]) => id, ([, count]) => count)
+    const mostSessions = holders(
+      sessionCounts,
+      ([id]) => id,
+      ([, count]) => count,
+    )
     records.push({
       id: 'sessions',
       icon: '🎪',
@@ -142,7 +176,11 @@ export function computeRecords(
     })
   }
 
-  const worst = holders(ordered, (r) => r.player_id, (r) => -r.total)
+  const worst = holders(
+    ordered,
+    (r) => r.player_id,
+    (r) => -r.total,
+  )
   records.push({
     id: 'worst',
     icon: '🤡',

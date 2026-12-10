@@ -1,10 +1,15 @@
 'use client'
 
 import { useRouter } from 'next/navigation'
+import {
+  DELETE_CODE_INPUT,
+  forgetDeleteCode,
+  rememberDeleteCode,
+  storedDeleteCode,
+} from '@/lib/deleteCode'
+import { useLeagueContext } from '@/lib/LeagueProvider'
 import { useDialog } from './Dialog'
 import { useToast } from './Toaster'
-import { DELETE_CODE_INPUT, forgetDeleteCode, rememberDeleteCode, storedDeleteCode } from '@/lib/deleteCode'
-import { useLeagueContext } from '@/lib/LeagueProvider'
 
 /**
  * Supprimer une partie, depuis sa page de détail : la liste de l'historique
@@ -39,7 +44,11 @@ export function DeleteMatchButton({ sessionIds }: { sessionIds: string[] }) {
   }
 
   return (
-    <button type="button" className="button-ghost button-ghost--danger match-delete" onClick={() => void remove()}>
+    <button
+      type="button"
+      className="button-ghost button-ghost--danger match-delete"
+      onClick={() => void remove()}
+    >
       Supprimer la partie
     </button>
   )

@@ -54,12 +54,20 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
   return (
     <DialogContext.Provider value={ask}>
       {children}
-      {pending && <AskDialog key={pending.options.title} options={pending.options} onSettle={settle} />}
+      {pending && (
+        <AskDialog key={pending.options.title} options={pending.options} onSettle={settle} />
+      )}
     </DialogContext.Provider>
   )
 }
 
-function AskDialog({ options, onSettle }: { options: AskOptions; onSettle: (answer: { value: string } | null) => void }) {
+function AskDialog({
+  options,
+  onSettle,
+}: {
+  options: AskOptions
+  onSettle: (answer: { value: string } | null) => void
+}) {
   const ref = useRef<HTMLDialogElement>(null)
   const [value, setValue] = useState(options.input?.initial ?? '')
   /** La réponse, gardée le temps que la boîte reparte par où elle est venue. */

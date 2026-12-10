@@ -1,13 +1,13 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
+import { useState } from 'react'
 import { MonthPodium } from '@/components/MonthPodium'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { RANKING_LINKS, SectionNav } from '@/components/SectionNav'
 import { SetupNotice } from '@/components/SetupNotice'
-import { useLiveMatches } from '@/lib/liveMatch'
 import { useLeagueContext } from '@/lib/LeagueProvider'
+import { useLiveMatches } from '@/lib/liveMatch'
 import { MIN_RANKED_GAMES } from '@/lib/ranking'
 import { flopLine } from '@/lib/trashTalk'
 import { monthKey, type PlayerMonthStats } from '@/lib/useLeague'
@@ -114,9 +114,7 @@ export default function ClassementPage() {
           <span className="live-dot" aria-hidden="true" />
           <span className="live-banner__text">
             Partie en cours :{' '}
-            {liveMatches
-              .map((m) => m.players.map((p) => p.name).join(' · '))
-              .join(' — ')}
+            {liveMatches.map((m) => m.players.map((p) => p.name).join(' · ')).join(' — ')}
           </span>
           <span className="live-banner__cta">Suivre</span>
         </Link>
@@ -242,10 +240,18 @@ export default function ClassementPage() {
                   </span>
                   <span className="board__score">
                     <span className="board__points">
-                      {ranking === 'record' ? line.best : ranking === 'moyenne' ? line.average : line.worst}
+                      {ranking === 'record'
+                        ? line.best
+                        : ranking === 'moyenne'
+                          ? line.average
+                          : line.worst}
                     </span>
                     <span className="board__sub">
-                      {ranking === 'record' ? 'record' : ranking === 'moyenne' ? 'moyenne' : 'pire score'}
+                      {ranking === 'record'
+                        ? 'record'
+                        : ranking === 'moyenne'
+                          ? 'moyenne'
+                          : 'pire score'}
                     </span>
                   </span>
                 </Link>

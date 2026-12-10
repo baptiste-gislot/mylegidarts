@@ -43,7 +43,11 @@ describe('computeRecords', () => {
     const none = computeRecords([row('a', 100, '2026-07-01')], [])
     expect(record(none, '180')).toBeUndefined()
     const some = computeRecords(
-      [row('a', 100, '2026-07-01', 60, 1), row('a', 100, '2026-07-02', 60, 2), row('b', 100, '2026-07-03', 60, 2)],
+      [
+        row('a', 100, '2026-07-01', 60, 1),
+        row('a', 100, '2026-07-02', 60, 2),
+        row('b', 100, '2026-07-03', 60, 2),
+      ],
       [],
     )
     expect(record(some, '180')!.playerIds).toEqual(['a'])

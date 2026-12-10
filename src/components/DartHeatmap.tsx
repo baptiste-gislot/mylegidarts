@@ -1,7 +1,7 @@
-import { dartLabel } from '@/lib/scoring'
-import type { Dart, Mult } from '@/lib/scoring'
-import { SECTOR_STEP as STEP, circlePath, px, py, ringSector } from '@/lib/boardGeometry'
+import { circlePath, px, py, ringSector, SECTOR_STEP as STEP } from '@/lib/boardGeometry'
 import { BOARD_SECTORS, HEAT_LEVELS, heatKey, heatLevel, heatmapCounts } from '@/lib/heatmap'
+import type { Dart, Mult } from '@/lib/scoring'
+import { dartLabel } from '@/lib/scoring'
 
 interface DartHeatmapProps {
   /** Toutes les fléchettes du joueur, ratés compris. */

@@ -16,7 +16,9 @@ describe('recentForm', () => {
     const form = recentForm(totals)
     expect(form).not.toBeNull()
     expect(form!.recent).toBe(Math.round((250 + 250 + 250 + 250 + 150) / 5))
-    expect(form!.delta).toBe(form!.recent - Math.round(totals.reduce((a, b) => a + b) / totals.length))
+    expect(form!.delta).toBe(
+      form!.recent - Math.round(totals.reduce((a, b) => a + b) / totals.length),
+    )
   })
 
   it('signale une baisse par un delta négatif', () => {

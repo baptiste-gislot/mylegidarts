@@ -56,7 +56,14 @@ export interface DartBreakdown {
 }
 
 export function dartBreakdown(darts: Dart[]): DartBreakdown {
-  const breakdown: DartBreakdown = { triples: 0, doubles: 0, simples: 0, bulls: 0, rates: 0, total: darts.length }
+  const breakdown: DartBreakdown = {
+    triples: 0,
+    doubles: 0,
+    simples: 0,
+    bulls: 0,
+    rates: 0,
+    total: darts.length,
+  }
   for (const d of darts) {
     if (d.sector === 0) breakdown.rates++
     else if (d.sector === 25) breakdown.bulls++
@@ -70,7 +77,10 @@ export function dartBreakdown(darts: Dart[]): DartBreakdown {
 export function isValidDart(value: unknown): value is Dart {
   if (typeof value !== 'object' || value === null) return false
   const d = value as Dart
-  const sectorOk = d.sector === 0 || d.sector === 25 || (Number.isInteger(d.sector) && d.sector >= 1 && d.sector <= 20)
+  const sectorOk =
+    d.sector === 0 ||
+    d.sector === 25 ||
+    (Number.isInteger(d.sector) && d.sector >= 1 && d.sector <= 20)
   const multOk = d.mult === 1 || d.mult === 2 || d.mult === 3
   const bullOk = d.sector !== 25 || d.mult !== 3
   return sectorOk && multOk && bullOk

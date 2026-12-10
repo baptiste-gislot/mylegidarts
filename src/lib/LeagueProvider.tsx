@@ -1,7 +1,7 @@
 'use client'
 
 import { createContext, useContext } from 'react'
-import { useLeague, type LeagueData } from './useLeague'
+import { type LeagueData, useLeague } from './useLeague'
 
 const LeagueContext = createContext<LeagueData | null>(null)
 

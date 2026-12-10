@@ -11,8 +11,7 @@ export const SIGNATURE_MAX_BYTES = 2_097_152
 
 /** Vérifie qu'un fichier est un MP3 acceptable ; message d'erreur sinon. */
 export function checkSignatureFile(file: File): string | null {
-  const mp3 =
-    file.type === 'audio/mpeg' || file.type === 'audio/mp3' || /\.mp3$/i.test(file.name)
+  const mp3 = file.type === 'audio/mpeg' || file.type === 'audio/mp3' || /\.mp3$/i.test(file.name)
   if (!mp3) return 'Format non reconnu : choisissez un fichier MP3.'
   if (file.size > SIGNATURE_MAX_BYTES) {
     return 'Fichier trop lourd (2 Mo max) — quelques secondes suffisent.'

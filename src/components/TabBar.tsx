@@ -1,8 +1,8 @@
 'use client'
 
-import { useLayoutEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
+import { useLayoutEffect, useRef } from 'react'
 
 /** Onglets principaux, avec les pages qu'on atteint depuis chacun d'eux. */
 const TABS = [
@@ -24,8 +24,12 @@ const ICONS: Record<IconName, React.ReactNode> = {
       <circle cx="12" cy="12" r="1.5" fill="currentColor" />
     </>
   ),
-  podium: <path d="M3 21h18M4 21v-6h5v6M9.5 21V9h5v12M15 21v-4h5v4M12 3.5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 5.6l2-.3z" />,
-  trophy: <path d="M8 21h8M12 16v5M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v1.5A3.5 3.5 0 0 1 16.5 11M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11" />,
+  podium: (
+    <path d="M3 21h18M4 21v-6h5v6M9.5 21V9h5v12M15 21v-4h5v4M12 3.5l.9 1.8 2 .3-1.45 1.4.35 2-1.8-.95-1.8.95.35-2L9.1 5.6l2-.3z" />
+  ),
+  trophy: (
+    <path d="M8 21h8M12 16v5M7 4h10v5a5 5 0 0 1-10 0zM17 6h3v1.5A3.5 3.5 0 0 1 16.5 11M7 6H4v1.5A3.5 3.5 0 0 0 7.5 11" />
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -59,6 +63,7 @@ export function TabBar() {
     indicator.style.height = `${tab.offsetHeight}px`
   }
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname déclenche le replacement après chaque navigation
   useLayoutEffect(() => {
     const nav = navRef.current
     if (!nav) return

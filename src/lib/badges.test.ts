@@ -4,7 +4,10 @@ import type { Dart } from './scoring'
 import type { DuelStatRow } from './useLeague'
 
 const d = (sector: number, mult: 1 | 2 | 3 = 1): Dart => ({ sector, mult })
-const session = (darts: Dart[]) => ({ darts, total: darts.reduce((s, x) => s + x.sector * x.mult, 0) })
+const session = (darts: Dart[]) => ({
+  darts,
+  total: darts.reduce((s, x) => s + x.sector * x.mult, 0),
+})
 const duel = (wins: number, losses: number): DuelStatRow => ({
   player_id: 'p',
   opponent_id: 'o',
