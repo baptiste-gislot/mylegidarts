@@ -35,8 +35,7 @@ export function SectionNav({ label, links }: { label: string; links: SectionLink
 }
 
 export const RANKING_LINKS: SectionLink[] = [
-  { href: '/', label: 'Niveau' },
-  { href: '/defi', label: 'Défi du mois' },
+  { href: '/', label: 'Défi du mois' },
   { href: '/records', label: 'Records' },
 ]
 

@@ -6,7 +6,6 @@ import { useState } from 'react'
 import { BadgeGrid } from '@/components/BadgeGrid'
 import { DartHeatmap } from '@/components/DartHeatmap'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
-import { PlayerLevel } from '@/components/PlayerLevel'
 import { ScoreChart } from '@/components/ScoreChart'
 import { SetupNotice } from '@/components/SetupNotice'
 import { computeBadges } from '@/lib/badges'
@@ -32,7 +31,7 @@ const dateFormat = new Intl.DateTimeFormat('fr-FR', {
 
 export default function ProfilPage() {
   const { id } = useParams<{ id: string }>()
-  const { players, loading, error, configured } = useLeagueContext()
+  const { players, gameCounts, loading, error, configured } = useLeagueContext()
   const { sessions: own, error: sessionsError } = usePlayerSessions(id)
   const duels = useDuels(id)
   const [heatScope, setHeatScope] = useState<'all' | 'month'>('all')
@@ -56,14 +55,19 @@ export default function ProfilPage() {
   }
 
   if (own === null) return <p className="empty">Chargement du profil…</p>
+  const played = gameCounts[id] ?? 0
 
   if (own.length === 0) {
     return (
       <div className="stack">
         <ProfilHeader player={player} />
         <div className="empty">
-          <p className="empty__title">Aucune partie</p>
-          <p>{player.name} n’a pas encore tiré. Le profil se remplira dès la première partie.</p>
+          <p className="empty__title">{played > 0 ? 'Aucune partie de défi' : 'Aucune partie'}</p>
+          <p>
+            {played > 0
+              ? `${played} partie${played > 1 ? 's' : ''} jouée${played > 1 ? 's' : ''} dans d’autres jeux. Les statistiques se rempliront au premier défi 4 volées.`
+              : `${player.name} n’a pas encore tiré. Le profil se remplira dès la première partie.`}
+          </p>
         </div>
       </div>
     )
@@ -104,7 +108,6 @@ export default function ProfilPage() {
   return (
     <div className="stack">
       <ProfilHeader player={player} />
-      <PlayerLevel playerId={player.id} />
 
       <div className="tiles">
         <div className="tile tile--hero">
@@ -142,8 +145,8 @@ export default function ProfilPage() {
           <span className="tile__label">180</span>
         </div>
         <div className="tile">
-          <span className="tile__value">{own.length}</span>
-          <span className="tile__label">partie{own.length > 1 ? 's' : ''}</span>
+          <span className="tile__value">{played}</span>
+          <span className="tile__label">partie{played > 1 ? 's' : ''} jouée{played > 1 ? 's' : ''}</span>
         </div>
         {own.length >= 2 && (
           <div className="tile" title="Écart-type des scores de partie : plus c’est bas, plus le jeu est régulier">

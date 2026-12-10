@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { fetchAll } from './fetchAll'
 import { supabase } from './supabaseClient'
 import type { DuelSession } from './headToHead'
 import type { DuelStatRow, SessionRow, SessionStatRow } from './useLeague'
@@ -99,17 +100,21 @@ export function useAllSessionStats() {
 
   useEffect(() => {
     if (!supabase) return
+    const client = supabase
     let cancelled = false
-    void supabase
-      .from('session_stats')
-      .select('*')
-      .eq('mode', 'volees')
-      .order('created_at', { ascending: true })
-      .then(({ data, error: err }) => {
-        if (cancelled) return
-        if (err) setError(err.message)
-        else setRows(data as SessionStatRow[])
-      })
+    void fetchAll<SessionStatRow>((from, to) =>
+      client
+        .from('session_stats')
+        .select('*')
+        .eq('mode', 'volees')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to),
+    ).then(({ data, error: err }) => {
+      if (cancelled) return
+      if (err) setError(err)
+      else setRows(data)
+    })
     return () => {
       cancelled = true
     }

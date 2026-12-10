@@ -91,4 +91,16 @@ describe('computeRecords', () => {
     expect(sessions.playerIds).toEqual(['a'])
     expect(sessions.value).toBe(2)
   })
+
+  it('compte les parties de tous les jeux quand on lui donne le compte', () => {
+    const records = computeRecords(
+      [row('a', 100, '2026-07-01'), row('a', 100, '2026-07-02'), row('b', 300, '2026-07-03')],
+      [],
+      { a: 2, b: 7 },
+    )
+    const sessions = record(records, 'sessions')!
+    expect(sessions.playerIds).toEqual(['b'])
+    expect(sessions.value).toBe(7)
+    expect(sessions.note).toBe('tous jeux confondus')
+  })
 })

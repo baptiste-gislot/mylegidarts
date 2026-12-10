@@ -5,6 +5,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { SessionFletanque } from './fletanque'
 import type { TurnGameId } from './gameCatalog'
 import type { SessionPowers } from './powers'
+import { countGames, fetchAll } from './fetchAll'
 import { channelHealthy, onReconnectHints, useWatchdog } from './realtimeHealth'
 import type { Dart } from './scoring'
 import { removeSignatureFile, uploadSignature } from './signatures'
@@ -101,6 +102,8 @@ export function monthKey(date: Date): string {
 export interface LeagueData {
   players: PlayerRow[]
   stats: PlayerMonthStats[]
+  /** Parties jouées par joueur, tous jeux confondus (id du joueur → nombre). */
+  gameCounts: Record<string, number>
   punchlines: PunchlineRow[]
   loading: boolean
   error: string | null
@@ -143,6 +146,7 @@ function deleteErrorMessage(message: string): string {
 export function useLeague(): LeagueData {
   const [players, setPlayers] = useState<PlayerRow[]>([])
   const [stats, setStats] = useState<PlayerMonthStats[]>([])
+  const [gameCounts, setGameCounts] = useState<Record<string, number>>({})
   const [punchlines, setPunchlines] = useState<PunchlineRow[]>([])
   const [loading, setLoading] = useState(supabase !== null)
   const [error, setError] = useState<string | null>(null)
@@ -150,9 +154,13 @@ export function useLeague(): LeagueData {
 
   const refetch = useCallback(async () => {
     if (!supabase) return
-    const [playersRes, statsRes, punchlinesRes, versionRes] = await Promise.all([
+    const client = supabase
+    const [playersRes, statsRes, sessionsRes, punchlinesRes, versionRes] = await Promise.all([
       supabase.from('players').select('*').order('name'),
       supabase.from('player_month_stats').select('*'),
+      fetchAll<{ player_id: string }>((from, to) =>
+        client.from('sessions').select('player_id').order('id').range(from, to),
+      ),
       supabase.from('punchlines').select('*').order('created_at'),
       supabase.from('schema_version').select('version').eq('id', 1).maybeSingle(),
     ])
@@ -163,26 +171,38 @@ export function useLeague(): LeagueData {
       setLoading(false)
       return
     }
-    if (playersRes.error || statsRes.error || punchlinesRes.error) {
+    if (playersRes.error || statsRes.error || sessionsRes.error || punchlinesRes.error) {
       // Avec des données (fraîches ou en cache) déjà affichées, un échec de
       // rafraîchissement reste silencieux : mieux vaut du légèrement périmé
       // qu'un écran d'erreur.
       if (!hasDataRef.current) {
-        setError((playersRes.error ?? statsRes.error ?? punchlinesRes.error)!.message)
+        setError(
+          playersRes.error?.message ??
+            statsRes.error?.message ??
+            sessionsRes.error ??
+            punchlinesRes.error!.message,
+        )
       }
     } else {
       hasDataRef.current = true
       const nextPlayers = playersRes.data as PlayerRow[]
       const nextStats = statsRes.data as PlayerMonthStats[]
       const nextPunchlines = punchlinesRes.data as PunchlineRow[]
+      const nextGameCounts = countGames(sessionsRes.data)
       setPlayers(nextPlayers)
       setStats(nextStats)
+      setGameCounts(nextGameCounts)
       setPunchlines(nextPunchlines)
       setError(null)
       try {
         localStorage.setItem(
           SNAPSHOT_KEY,
-          JSON.stringify({ players: nextPlayers, stats: nextStats, punchlines: nextPunchlines }),
+          JSON.stringify({
+            players: nextPlayers,
+            stats: nextStats,
+            gameCounts: nextGameCounts,
+            punchlines: nextPunchlines,
+          }),
         )
       } catch {
         // stockage plein : tant pis pour le cache, l'app fonctionne sans
@@ -200,6 +220,7 @@ export function useLeague(): LeagueData {
         const cached = JSON.parse(raw) as {
           players: PlayerRow[]
           stats: PlayerMonthStats[]
+          gameCounts?: Record<string, number>
           punchlines: PunchlineRow[]
         }
         if (
@@ -210,6 +231,7 @@ export function useLeague(): LeagueData {
           hasDataRef.current = true
           setPlayers(cached.players)
           setStats(cached.stats)
+          setGameCounts(cached.gameCounts ?? {})
           setPunchlines(cached.punchlines)
           setLoading(false)
         }
@@ -410,6 +432,7 @@ export function useLeague(): LeagueData {
   return {
     players,
     stats,
+    gameCounts,
     punchlines,
     loading,
     error,

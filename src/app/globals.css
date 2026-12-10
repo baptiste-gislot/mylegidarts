@@ -695,7 +695,7 @@ button.board__row {
   color: var(--text-dim);
 }
 
-/* ---------- Niveau ---------- */
+/* ---------- Classements ---------- */
 
 /* Bascule entre les deux classements : deux bandeaux biseautés accolés. */
 .segmented {
@@ -749,61 +749,6 @@ button.board__row {
 .segmented__option--on:hover {
   background: var(--gold);
   color: var(--bg);
-}
-
-.level-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-}
-
-.level-head__title {
-  font-family: var(--font-display-stack);
-  font-weight: 700;
-  font-size: var(--fs-title);
-}
-
-/* Le niveau en tête du profil : saison, cote, rang. */
-.level-card {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--sp-1) var(--sp-3);
-  padding: 12px 16px;
-  background: var(--raised);
-  border-left: 4px solid var(--gold);
-}
-
-.level-card__season {
-  font-family: var(--font-display-stack);
-  font-weight: 700;
-  font-size: var(--fs-lead);
-  color: var(--text-dim);
-}
-
-.level-card__rating {
-  font-family: var(--font-display-stack);
-  font-weight: 800;
-  font-size: var(--fs-display);
-  line-height: 1;
-  color: var(--gold);
-  font-variant-numeric: tabular-nums;
-}
-
-.level-card__detail {
-  font-size: var(--fs-body);
-}
-
-.level-card__detail em {
-  font-style: normal;
-}
-
-.level-delta--up {
-  color: var(--green);
-}
-
-.level-delta--down {
-  color: var(--red);
 }
 
 /* ---------- Sélection de joueurs / chips ---------- */

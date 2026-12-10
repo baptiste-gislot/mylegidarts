@@ -17,14 +17,14 @@ function monthLabel(key: string): string {
 }
 
 export default function RecordsPage() {
-  const { players, stats, loading, error, configured } = useLeagueContext()
+  const { players, stats, gameCounts, loading, error, configured } = useLeagueContext()
   const { rows, error: rowsError } = useAllSessionStats()
 
   if (!configured) return <SetupNotice />
   if (loading || rows === null) return <p className="empty">Chargement des records…</p>
   if (error || rowsError) return <p className="notice notice--error">Erreur : {error ?? rowsError}</p>
 
-  const records = computeRecords(rows, stats)
+  const records = computeRecords(rows, stats, gameCounts)
   const name = (id: string) => players.find((p) => p.id === id)?.name ?? 'Joueur supprimé'
 
   return (

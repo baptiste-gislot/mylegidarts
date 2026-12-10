@@ -24,7 +24,7 @@ export default function JoueursPage() {
   const ask = useDialog()
   const {
     players,
-    stats,
+    gameCounts,
     loading,
     error,
     configured,
@@ -39,8 +39,7 @@ export default function JoueursPage() {
   const signatureInputRef = useRef<HTMLInputElement>(null)
   const signatureTargetRef = useRef<PlayerRow | null>(null)
 
-  const sessionCount = (playerId: string) =>
-    stats.filter((s) => s.player_id === playerId).reduce((sum, s) => sum + s.sessions_count, 0)
+  const sessionCount = (playerId: string) => gameCounts[playerId] ?? 0
   const [name, setName] = useState('')
   /** Le joueur dont la feuille d'actions est ouverte. */
   const [managed, setManaged] = useState<PlayerRow | null>(null)

@@ -3,8 +3,8 @@
 import { useEffect, useState } from 'react'
 import { PlayerAvatar } from './PlayerAvatar'
 import { useLeagueContext } from '@/lib/LeagueProvider'
-import { computeStandings, seasonLabel, seasonOf } from '@/lib/elo'
 import { hasMatchInProgress } from '@/lib/matchInProgress'
+import { MIN_RANKED_GAMES } from '@/lib/ranking'
 import { computeRecords } from '@/lib/records'
 import { monthKey, type PlayerRow } from '@/lib/useLeague'
 import { playableRencontres, replayTournament } from '@/lib/tournament'
@@ -61,10 +61,10 @@ export function IdleWatcher() {
   return idle ? <IdleScreen /> : null
 }
 
-type Slide = 'tournoi' | 'niveau' | 'defi' | 'records' | 'joueur' | 'appel'
+type Slide = 'tournoi' | 'defi' | 'records' | 'joueur' | 'appel'
 
 function IdleScreen() {
-  const { players, stats } = useLeagueContext()
+  const { players, stats, gameCounts } = useLeagueContext()
   const { rows } = useAllSessionStats()
   const { tournaments } = useTournaments()
   const tournamentIds = (tournaments ?? []).slice(0, 1).map((t) => t.id)
@@ -92,14 +92,11 @@ function IdleScreen() {
   const currentMonth = monthKey(now)
 
   const month = stats
-    .filter((s) => s.month === currentMonth)
+    .filter((s) => s.month === currentMonth && s.sessions_count >= MIN_RANKED_GAMES)
     .sort((a, b) => b.best_total - a.best_total || a.sessions_count - b.sessions_count)
   const leader = month[0]
 
-  const season = seasonOf(now.toISOString())
-  const levels = rows ? computeStandings(rows, season).filter((s) => !s.provisional).slice(0, 5) : []
-
-  const records = rows ? computeRecords(rows, stats).slice(0, 4) : []
+  const records = rows ? computeRecords(rows, stats, gameCounts).slice(0, 4) : []
   const recent180 = rows
     ? rows
         .filter((r) => r.count_180 > 0)
@@ -119,7 +116,6 @@ function IdleScreen() {
 
   const slides: Slide[] = [
     ...(upcoming.length > 0 ? (['tournoi'] as const) : []),
-    ...(levels.length > 0 ? (['niveau'] as const) : []),
     ...(month.length > 0 ? (['defi'] as const) : []),
     ...(records.length > 0 ? (['records'] as const) : []),
     ...(featured ? (['joueur'] as const) : []),
@@ -157,25 +153,6 @@ function IdleScreen() {
               <strong>À jouer</strong>
               <span>les rencontres se lancent depuis l’onglet Tournois</span>
             </p>
-          </>
-        )}
-
-        {slide === 'niveau' && (
-          <>
-            <h2 className="attente__title">Niveau · {seasonLabel(season).split(' · ')[0]}</h2>
-            <ol className="attente__board">
-              {levels.map((standing, rank) => (
-                <li
-                  key={standing.playerId}
-                  className={rank === 0 ? 'attente__row attente__row--leader' : 'attente__row'}
-                >
-                  <span className="attente__rank">{rank + 1}</span>
-                  <PlayerAvatar name={name(standing.playerId)} leader={rank === 0} />
-                  <span className="attente__name">{name(standing.playerId)}</span>
-                  <span className="attente__value">{Math.round(standing.rating)}</span>
-                </li>
-              ))}
-            </ol>
           </>
         )}
 
@@ -278,8 +255,9 @@ function IdleScreen() {
 
 /** La fiche d'un joueur, façon incrustation de présentation avant un match. */
 function PlayerCard({ player, currentMonth }: { player: PlayerRow; currentMonth: string }) {
-  const { stats } = useLeagueContext()
+  const { stats, gameCounts } = useLeagueContext()
   const own = stats.filter((s) => s.player_id === player.id)
+  const played = gameCounts[player.id] ?? 0
   const thisMonth = own.find((s) => s.month === currentMonth)
   const games = own.reduce((sum, s) => sum + s.sessions_count, 0)
   const average = Math.round(own.reduce((sum, s) => sum + s.sum_total, 0) / Math.max(1, games))
@@ -309,10 +287,10 @@ function PlayerCard({ player, currentMonth }: { player: PlayerRow; currentMonth:
         ))}
       </dl>
       <p className="attente__card-foot">
-        {games} partie{games > 1 ? 's' : ''} au défi
+        {played} partie{played > 1 ? 's' : ''} jouée{played > 1 ? 's' : ''}
         {thisMonth
-          ? `, dont ${thisMonth.sessions_count} ce mois-ci (record du mois : ${thisMonth.best_total})`
-          : ', pas encore de partie ce mois-ci'}
+          ? ` · ${thisMonth.sessions_count} défi${thisMonth.sessions_count > 1 ? 's' : ''} ce mois-ci (record du mois : ${thisMonth.best_total})`
+          : ' · pas encore de défi ce mois-ci'}
       </p>
     </div>
   )

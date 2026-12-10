@@ -41,15 +41,8 @@ En flétanque, deux joueurs qui jouent ensemble contre deux autres.
 Le classement au score de partie sur le défi 4 volées (sans pouvoirs), remis à zéro chaque mois.
 _Avoid_: Classement (seul)
 
-**Niveau**:
-La cote Elo d'un joueur, calculée sur les parties de défi 4 volées sans pouvoirs à deux joueurs ou plus.
-_Avoid_: Elo (dans l'UI), rating
-
-**Niveau provisoire**:
-Le niveau d'un joueur qui a joué moins de cinq parties dans la saison ; il n'est pas encore classé.
-
-**Saison**:
-Un trimestre civil de niveau : chacun repart de la même cote, et le classement final est archivé. La saison 1 est le quatrième trimestre 2026.
+**Joueur classé**:
+Un joueur qui a joué au moins cinq parties sur la période d'un classement ; en dessous, il n'y figure pas.
 
 **Duel**:
 La confrontation entre deux joueurs d'une même partie, qui se gagne ou s'annule selon leur score de partie.
@@ -70,7 +63,7 @@ Un groupe de trois à cinq joueurs qui s'affrontent tous ; les deux premiers se 
 La phase à élimination directe d'un tournoi, alimentée par les qualifiés des poules.
 
 **Tête de série**:
-Un joueur réparti dans les poules selon son niveau, pour éviter que les meilleurs se croisent trop tôt.
+Un joueur placé à l'avance dans les poules pour éviter que les meilleurs se croisent trop tôt. Les poules sont aujourd'hui tirées au sort : il n'y a plus de têtes de série.
 
 **Rencontre**:
 Une confrontation programmée entre deux joueurs d'un tournoi, jouée en une partie.

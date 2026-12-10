@@ -23,7 +23,6 @@ interface Side {
   perDart: number
   total180: number
   sigma: number
-  count: number
   darts: Dart[]
 }
 
@@ -40,7 +39,6 @@ function summarize(sessions: SessionRow[]): Side | null {
     perDart: darts.reduce((sum, d) => sum + d.sector * d.mult, 0) / darts.length,
     total180: sessions.reduce((sum, s) => sum + count180s(s.darts), 0),
     sigma: consistency(totals),
-    count: sessions.length,
     darts,
   }
 }
@@ -56,7 +54,7 @@ interface VersusRow {
 
 export default function ComparerPage() {
   const { a, b } = useParams<{ a: string; b: string }>()
-  const { players, loading, error, configured } = useLeagueContext()
+  const { players, gameCounts, loading, error, configured } = useLeagueContext()
   const { sessions: ownA, error: errorA } = usePlayerSessions(a)
   const { sessions: ownB, error: errorB } = usePlayerSessions(b)
   const duelRows = useHeadToHeadRows(a, b)
@@ -111,7 +109,7 @@ export default function ComparerPage() {
       better: 'low',
       format: (v) => `± ${v}`,
     },
-    { label: 'parties', a: sideA?.count ?? null, b: sideB?.count ?? null, better: 'none' },
+    { label: 'parties jouées', a: gameCounts[a] ?? 0, b: gameCounts[b] ?? 0, better: 'none' },
   ]
 
   const cell = (row: VersusRow, side: 'a' | 'b') => {

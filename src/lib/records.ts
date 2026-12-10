@@ -45,8 +45,14 @@ function longestStreak(totals: number[]): number {
 /**
  * Records de la ligue, calculés depuis la vue session_stats (mode défi)
  * et les agrégats mensuels. Les records sans prétendant sont omis.
+ * `gameCounts` (parties par joueur, tous jeux) alimente « Plus de parties
+ * jouées » ; sans lui, seules les parties de défi sont comptées.
  */
-export function computeRecords(rows: RecordSession[], months: RecordMonth[]): RecordEntry[] {
+export function computeRecords(
+  rows: RecordSession[],
+  months: RecordMonth[],
+  gameCounts?: Record<string, number>,
+): RecordEntry[] {
   if (rows.length === 0) return []
   const ordered = [...rows].sort((x, y) => x.created_at.localeCompare(y.created_at))
   const records: RecordEntry[] = []
@@ -120,14 +126,20 @@ export function computeRecords(rows: RecordSession[], months: RecordMonth[]): Re
     })
   }
 
-  const mostSessions = holders(careerRows, ([id]) => id, ([, c]) => c.sessions)
-  records.push({
-    id: 'sessions',
-    icon: '🎪',
-    label: 'Plus de parties jouées',
-    playerIds: mostSessions.ids,
-    value: mostSessions.value,
-  })
+  const sessionCounts: [string, number][] = gameCounts
+    ? Object.entries(gameCounts)
+    : careerRows.map(([id, c]) => [id, c.sessions])
+  if (sessionCounts.length > 0) {
+    const mostSessions = holders(sessionCounts, ([id]) => id, ([, count]) => count)
+    records.push({
+      id: 'sessions',
+      icon: '🎪',
+      label: 'Plus de parties jouées',
+      playerIds: mostSessions.ids,
+      value: mostSessions.value,
+      note: gameCounts ? 'tous jeux confondus' : undefined,
+    })
+  }
 
   const worst = holders(ordered, (r) => r.player_id, (r) => -r.total)
   records.push({

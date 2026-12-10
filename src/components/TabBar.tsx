@@ -7,7 +7,7 @@ import { usePathname } from 'next/navigation'
 /** Onglets principaux, avec les pages qu'on atteint depuis chacun d'eux. */
 const TABS = [
   { href: '/tirer', label: 'Jouer', also: [], icon: 'target' },
-  { href: '/', label: 'Classements', also: ['/defi', '/records', '/profil', '/comparer'], icon: 'podium' },
+  { href: '/', label: 'Classements', also: ['/records', '/profil', '/comparer'], icon: 'podium' },
   { href: '/tournois', label: 'Tournois', also: ['/tournois/'], icon: 'trophy' },
   { href: '/historique', label: 'Historique', also: ['/partie', '/live'], icon: 'clock' },
   { href: '/joueurs', label: 'Joueurs', also: ['/punchlines', '/inviter'], icon: 'people' },

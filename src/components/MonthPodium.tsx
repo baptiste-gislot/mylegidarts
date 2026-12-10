@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fireConfetti } from '@/lib/effects'
+import { MIN_RANKED_GAMES } from '@/lib/ranking'
 import { say } from '@/lib/sound'
 import { monthKey, type PlayerMonthStats, type PlayerRow } from '@/lib/useLeague'
 
@@ -32,7 +33,7 @@ export function MonthPodium({ players, stats }: { players: PlayerRow[]; stats: P
   const podium: Step[] = useMemo(
     () =>
       stats
-        .filter((s) => s.month === previousMonth)
+        .filter((s) => s.month === previousMonth && s.sessions_count >= MIN_RANKED_GAMES)
         .sort((a, b) => b.best_total - a.best_total)
         .slice(0, 3)
         .map((s) => ({
