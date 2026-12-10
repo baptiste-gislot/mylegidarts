@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { updateReady, watchForUpdates } from '@/lib/appUpdate'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import { hasMatchInProgress } from '@/lib/matchInProgress'
 import { MIN_RANKED_GAMES } from '@/lib/ranking'
@@ -9,6 +10,7 @@ import { playableRencontres, replayTournament } from '@/lib/tournament'
 import { monthKey, type PlayerRow } from '@/lib/useLeague'
 import { useAllSessionStats } from '@/lib/useSessions'
 import { useTournamentSessions, useTournaments } from '@/lib/useTournaments'
+import { recapYear, type YearRecap, yearRecap } from '@/lib/yearRecap'
 import { PlayerAvatar } from './PlayerAvatar'
 
 /** Délai sans souris ni clavier avant que l'écran d'attente prenne l'antenne. */
@@ -39,10 +41,13 @@ export function IdleWatcher() {
     // Sur téléphone, un écran qui s'allume tout seul gênerait plus qu'il n'aide.
     if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return
     let timer: ReturnType<typeof setTimeout>
+    const stopWatching = watchForUpdates()
     const arm = () => {
       clearTimeout(timer)
       timer = setTimeout(() => {
         if (hasMatchInProgress()) arm()
+        // Personne ne joue : c'est le moment de charger la nouvelle version.
+        else if (updateReady()) window.location.reload()
         else setIdle(true)
       }, IDLE_DELAY_MS)
     }
@@ -54,6 +59,7 @@ export function IdleWatcher() {
     arm()
     return () => {
       clearTimeout(timer)
+      stopWatching()
       for (const event of WAKE_EVENTS) window.removeEventListener(event, wake)
     }
   }, [])
@@ -61,7 +67,7 @@ export function IdleWatcher() {
   return idle ? <IdleScreen /> : null
 }
 
-type Slide = 'tournoi' | 'defi' | 'records' | 'joueur' | 'appel'
+type Slide = 'tournoi' | 'annee' | 'defi' | 'records' | 'joueur' | 'appel'
 
 function IdleScreen() {
   const { players, stats, gameCounts } = useLeagueContext()
@@ -75,7 +81,11 @@ function IdleScreen() {
   const [seed] = useState(() => Math.floor(Math.random() * 1000))
 
   useEffect(() => {
-    const rotation = setInterval(() => setStep((s) => s + 1), SLIDE_MS)
+    const rotation = setInterval(() => {
+      // Une version arrivée pendant l'écran d'attente se charge entre deux écrans.
+      if (updateReady()) window.location.reload()
+      else setStep((s) => s + 1)
+    }, SLIDE_MS)
     const clock = setInterval(() => setNow(new Date()), 15 * 1000)
     return () => {
       clearInterval(rotation)
@@ -97,6 +107,8 @@ function IdleScreen() {
   const leader = month[0]
 
   const records = rows ? computeRecords(rows, stats, gameCounts).slice(0, 4) : []
+  const retroYear = recapYear(now)
+  const retro = rows && retroYear !== null ? yearRecap(rows, retroYear) : null
   const recent180 = rows
     ? rows
         .filter((r) => r.count_180 > 0)
@@ -117,6 +129,7 @@ function IdleScreen() {
 
   const slides: Slide[] = [
     ...(upcoming.length > 0 ? (['tournoi'] as const) : []),
+    ...(retro ? (['annee'] as const) : []),
     ...(month.length > 0 ? (['defi'] as const) : []),
     ...(records.length > 0 ? (['records'] as const) : []),
     ...(featured ? (['joueur'] as const) : []),
@@ -156,6 +169,8 @@ function IdleScreen() {
             </p>
           </>
         )}
+
+        {slide === 'annee' && retro && <YearSlide recap={retro} holders={holders} />}
 
         {slide === 'defi' && (
           <>
@@ -250,6 +265,55 @@ function IdleScreen() {
         </ol>
         <p className="attente__wake">Bougez la souris pour jouer</p>
       </footer>
+    </div>
+  )
+}
+
+/** La rétrospective de l'année : le bilan de saison, façon fin d'émission. */
+function YearSlide({ recap, holders }: { recap: YearRecap; holders: (ids: string[]) => string }) {
+  const figures = [
+    { label: 'parties de défi', value: recap.games, who: `${recap.players} joueurs` },
+    {
+      label: '180',
+      value: recap.count180,
+      who: recap.count180 > 0 ? 'volées parfaites' : 'pas encore',
+    },
+    { label: 'plus de parties', value: recap.mostGames.value, who: holders(recap.mostGames.ids) },
+    ...(recap.bestAverage
+      ? [
+          {
+            label: 'meilleure moyenne',
+            value: recap.bestAverage.value,
+            who: holders(recap.bestAverage.ids),
+          },
+        ]
+      : []),
+  ]
+
+  return (
+    <div className="retro">
+      <span className="retro__year" aria-hidden="true">
+        {recap.year}
+      </span>
+      <h2 className="attente__title">Rétrospective {recap.year}</h2>
+      <div className="retro__grid">
+        <div className="retro__hero">
+          <span className="retro__label">Record de l’année</span>
+          <span className="retro__value retro__value--hero">{recap.best.value}</span>
+          <span className="retro__who">{holders(recap.best.ids)}</span>
+        </div>
+        {figures.map((figure, i) => (
+          <div
+            key={figure.label}
+            className="retro__figure"
+            style={{ animationDelay: `${320 + i * 90}ms` }}
+          >
+            <span className="retro__label">{figure.label}</span>
+            <span className="retro__value">{figure.value}</span>
+            <span className="retro__who">{figure.who}</span>
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

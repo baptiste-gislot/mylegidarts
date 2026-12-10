@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation'
 import { useState } from 'react'
 import { BadgeGrid } from '@/components/BadgeGrid'
 import { DartHeatmap } from '@/components/DartHeatmap'
+import { GameRecord } from '@/components/GameRecord'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { ScoreChart } from '@/components/ScoreChart'
 import { SetupNotice } from '@/components/SetupNotice'
@@ -69,6 +70,7 @@ export default function ProfilPage() {
               : `${player.name} n’a pas encore tiré. Le profil se remplira dès la première partie.`}
           </p>
         </div>
+        <GameRecord playerId={id} />
       </div>
     )
   }
@@ -190,6 +192,8 @@ export default function ProfilPage() {
           <ScoreChart sessions={own} />
         </section>
       )}
+
+      <GameRecord playerId={id} />
 
       {duels !== null && duels.length > 0 && (
         <section>

@@ -11,6 +11,7 @@ import { SetupNotice } from '@/components/SetupNotice'
 import { SoundToggle } from '@/components/SoundToggle'
 import { useToast } from '@/components/Toaster'
 import { TurnGameScorer } from '@/components/TurnGameScorer'
+import { spokenCheckout, suggestCheckout } from '@/lib/checkout'
 import { fireConfetti, vibrate } from '@/lib/effects'
 import {
   drawOpener,
@@ -592,6 +593,14 @@ export default function TirerPage() {
   const currentDarts = dartsByPlayer[currentPlayerIndex] ?? []
   const currentVolley = currentDarts.slice(currentRound * DARTS_PER_VOLLEY)
   const currentPlayer = players.find((p) => p.id === order[currentPlayerIndex])
+  // Le finish conseillé au 301, avec les fléchettes qui restent dans la volée.
+  const checkout =
+    gameMode === '301' && started && !finished
+      ? suggestCheckout(
+          replays[currentPlayerIndex]?.remaining ?? START_301,
+          DARTS_PER_VOLLEY - currentVolley.length,
+        )
+      : null
 
   const fletPlayer = (index: number) => players.find((p) => p.id === order[index])
   const teamSpeech = (side: Side) => (side === 0 ? 'L’équipe A' : 'L’équipe B')
@@ -708,7 +717,20 @@ export default function TirerPage() {
     })
   }
 
-  function announceVolley(volleyTotal: number, sessionDone: boolean) {
+  /**
+   * Au 301, le relais annonce aussi le finish du joueur suivant quand il est
+   * à portée. `ownDarts` : les fléchettes du joueur qui vient de tirer, pas
+   * encore dans l'état (utile quand il rejoue seul).
+   */
+  function withCheckout(relay: string, nextIndex: number, ownDarts: Dart[]): string {
+    if (gameMode !== '301') return relay
+    const darts = nextIndex === currentPlayerIndex ? ownDarts : (dartsByPlayer[nextIndex] ?? [])
+    const call = spokenCheckout(replay301(darts).remaining)
+    if (call === null) return relay
+    return relay ? `${relay} ${call}` : call
+  }
+
+  function announceVolley(volleyTotal: number, sessionDone: boolean, ownDarts: Dart[] = []) {
     const commentaire = volleyComment(volleyTotal, punchlines)
     // Le commentaire s'affiche pendant que l'annonceur le dit ; son coupé,
     // c'est announce qui l'écrit, relais compris.
@@ -721,7 +743,7 @@ export default function TirerPage() {
     announce({
       lead: commentaire ?? '',
       signature: relais && firstTurn ? signatureOf(nextPlayer) : null,
-      relay: relais,
+      relay: sessionDone ? relais : withCheckout(relais, nextIndex, ownDarts),
     })
   }
 
@@ -894,14 +916,14 @@ export default function TirerPage() {
         announce({
           lead: 'Bust ! La volée est annulée.',
           signature: relais && firstTurn ? signatureOf(nextPlayer) : null,
-          relay: relais,
+          relay: withCheckout(relais, nextIndex, padVolley(own)),
         })
         return
       }
       setPlayerDarts(currentPlayerIndex, own)
       if (own.length % DARTS_PER_VOLLEY === 0) {
         const volleyDarts = own.slice(-DARTS_PER_VOLLEY)
-        announceVolley(sessionTotal(volleyDarts), false)
+        announceVolley(sessionTotal(volleyDarts), false, own)
       }
       return
     }
@@ -1585,6 +1607,17 @@ export default function TirerPage() {
           </button>
         </div>
       </div>
+
+      {checkout !== null && (
+        <p className="checkout" aria-live="polite">
+          <span className="checkout__label">Finish</span>
+          {checkout.map((dart, i) => (
+            <span key={i} className="checkout__dart">
+              {dartLabel(dart)}
+            </span>
+          ))}
+        </p>
+      )}
 
       <div className="scorer__slots">
         {Array.from({ length: slotCount }, (_, i) => {

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { fetchAll } from './fetchAll'
+import type { BreakdownSession } from './gameBreakdown'
 import type { DuelSession } from './headToHead'
 import { supabase } from './supabaseClient'
 import type { DuelStatRow, SessionRow, SessionStatRow } from './useLeague'
@@ -65,8 +66,8 @@ export function useSessionHistory() {
 
 /**
  * Sessions complètes (avec fléchettes) d'un joueur, pour la page profil.
- * Mode « défi 4 volées » uniquement : les stats du profil ne mélangent
- * pas les parties de 301.
+ * Défi 4 volées sans pouvoirs uniquement, comme le classement : les bonus
+ * des pouvoirs fausseraient record et moyenne, et le 301 n'a rien à y faire.
  */
 export function usePlayerSessions(playerId: string | undefined) {
   const [sessions, setSessions] = useState<SessionRow[] | null>(null)
@@ -80,6 +81,7 @@ export function usePlayerSessions(playerId: string | undefined) {
       .select('*')
       .eq('player_id', playerId)
       .eq('mode', 'volees')
+      .is('powers', null)
       .order('created_at', { ascending: true })
       .then(({ data, error: err }) => {
         if (cancelled) return
@@ -94,9 +96,13 @@ export function usePlayerSessions(playerId: string | undefined) {
   return { sessions, error }
 }
 
+/** Numérote les canaux : la page des records et l'écran d'attente écoutent en même temps. */
+let statsChannelCount = 0
+
 /**
- * Toutes les sessions défi de la ligue, sans le détail des fléchettes
- * (vue session_stats), pour la page des records.
+ * Toutes les sessions de défi sans pouvoirs de la ligue, sans le détail des
+ * fléchettes (vue session_stats), pour les records et l'écran d'attente.
+ * Rechargées à chaque partie enregistrée ou supprimée.
  */
 export function useAllSessionStats() {
   const [rows, setRows] = useState<SessionStatRow[] | null>(null)
@@ -106,21 +112,38 @@ export function useAllSessionStats() {
     if (!supabase) return
     const client = supabase
     let cancelled = false
-    void fetchAll<SessionStatRow>((from, to) =>
-      client
-        .from('session_stats')
-        .select('*')
-        .eq('mode', 'volees')
-        .order('created_at', { ascending: true })
-        .order('id', { ascending: true })
-        .range(from, to),
-    ).then(({ data, error: err }) => {
-      if (cancelled) return
-      if (err) setError(err)
-      else setRows(data)
-    })
+    // Chaque chargement porte un numéro : seul le dernier lancé a le droit
+    // d'écrire, pour qu'une réponse lente ne remplace pas une plus fraîche.
+    let latest = 0
+    const load = () => {
+      const ticket = ++latest
+      void fetchAll<SessionStatRow>((from, to) =>
+        client
+          .from('session_stats')
+          .select('*')
+          .eq('mode', 'volees')
+          .is('powers', null)
+          .order('created_at', { ascending: true })
+          .order('id', { ascending: true })
+          .range(from, to),
+      ).then(({ data, error: err }) => {
+        if (cancelled || ticket !== latest) return
+        if (err) setError(err)
+        else {
+          setRows(data)
+          setError(null)
+        }
+      })
+    }
+    load()
+    // Le kiosque reste ouvert toute la journée : les records suivent les parties.
+    const channel = client
+      .channel(`session-stats-changes-${++statsChannelCount}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sessions' }, load)
+      .subscribe()
     return () => {
       cancelled = true
+      void client.removeChannel(channel)
     }
   }, [])
 
@@ -198,4 +221,56 @@ export function useMatchSessions(matchId: string | undefined) {
   }, [matchId])
 
   return { sessions, error }
+}
+
+/** Colonnes utiles au bilan par jeu. */
+const BREAKDOWN_COLUMNS = 'player_id, match_id, total, mode, won, powers'
+/** Identifiants de parties par requête : la liste passe dans l'URL. */
+const MATCH_CHUNK = 100
+
+/**
+ * Toutes les parties d'un joueur, tous jeux confondus, avec les sessions de
+ * ses adversaires : de quoi faire son bilan jeu par jeu.
+ */
+export function usePlayerGames(playerId: string | undefined) {
+  const [rows, setRows] = useState<BreakdownSession[] | null>(null)
+
+  useEffect(() => {
+    if (!supabase || !playerId) return
+    const client = supabase
+    let cancelled = false
+    void (async () => {
+      const own = await fetchAll<BreakdownSession>((from, to) =>
+        client
+          .from('session_stats')
+          .select(BREAKDOWN_COLUMNS)
+          .eq('player_id', playerId)
+          .order('id')
+          .range(from, to),
+      )
+      if (own.error) {
+        if (!cancelled) setRows([])
+        return
+      }
+      const matchIds = [
+        ...new Set(own.data.map((s) => s.match_id).filter((id): id is string => id !== null)),
+      ]
+      const opponents: BreakdownSession[] = []
+      for (let i = 0; i < matchIds.length; i += MATCH_CHUNK) {
+        const { data, error } = await client
+          .from('session_stats')
+          .select(BREAKDOWN_COLUMNS)
+          .in('match_id', matchIds.slice(i, i + MATCH_CHUNK))
+          .neq('player_id', playerId)
+        if (error) break
+        opponents.push(...(data as BreakdownSession[]))
+      }
+      if (!cancelled) setRows([...own.data, ...opponents])
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [playerId])
+
+  return rows
 }
