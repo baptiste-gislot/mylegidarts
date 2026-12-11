@@ -202,6 +202,8 @@ export default function TirerPage() {
   const [matchId, setMatchId] = useState<string | null>(null)
   const [startedAt, setStartedAt] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Le bouton qui a lancé l'enregistrement en cours, pour afficher son libellé d'attente. */
+  const [pendingRematch, setPendingRematch] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [flash, setFlash] = useState<Flash | null>(null)
   // Pouvoirs : opt-in au lancement, journal unique (fléchettes + activations).
@@ -620,11 +622,16 @@ export default function TirerPage() {
     })
   }
 
-  function start() {
-    if (order.length === 0) return
-    if (gameMode === 'fletanque' && order.length !== PLAYERS_PER_MATCH) return
+  /**
+   * Lance la partie avec ces joueurs, dans cet ordre de passage. En revanche
+   * (`rematch`), la flétanque garde ses équipes au lieu de les retirer.
+   */
+  function start(lineupIds: string[] = order, rematch = false) {
+    if (lineupIds.length === 0) return
+    if (gameMode === 'fletanque' && lineupIds.length !== PLAYERS_PER_MATCH) return
     savedRef.current = false
-    setDartsByPlayer(order.map(() => []))
+    if (lineupIds !== order) setOrder(lineupIds)
+    setDartsByPlayer(lineupIds.map(() => []))
     setMatchId(crypto.randomUUID())
     setStartedAt(new Date().toISOString())
     setStarted(true)
@@ -636,7 +643,7 @@ export default function TirerPage() {
       // Shanghai : les sept numéros à viser sont tirés au sort.
       const setup: TurnSetup =
         turnGame === 'killer'
-          ? { numbers: drawKillerNumbers(order.length) }
+          ? { numbers: drawKillerNumbers(lineupIds.length) }
           : turnGame === 'shanghai'
             ? { targets: drawShanghaiTargets() }
             : {}
@@ -647,10 +654,10 @@ export default function TirerPage() {
       setAssignments(null)
       setJournal([])
       setup.numbers?.forEach((number, i) => {
-        toast(`🎯 ${players.find((p) => p.id === order[i])?.name ?? '?'} a le ${number}`)
+        toast(`🎯 ${players.find((p) => p.id === lineupIds[i])?.name ?? '?'} a le ${number}`)
       })
       if (setup.targets) toast(`🎯 Les numéros à viser : ${setup.targets.join(', ')}`)
-      const first = players.find((p) => p.id === order[0])
+      const first = players.find((p) => p.id === lineupIds[0])
       announce({
         lead: `${TURN_GAMES[turnGame].label}, c'est parti !${
           setup.targets ? ` Première manche : on vise le ${setup.targets[0]}.` : ''
@@ -666,7 +673,7 @@ export default function TirerPage() {
     if (gameMode === 'fletanque') {
       // Les équipes sont tirées au sort : l'ordre de passage mélangé donne
       // l'équipe A (les deux premiers) et l'équipe B.
-      const lineup = shuffle(order)
+      const lineup = rematch ? lineupIds : shuffle(lineupIds)
       setOrder(lineup)
       const roster = (side: Side) =>
         teamPlayers(side)
@@ -691,20 +698,20 @@ export default function TirerPage() {
     setFletJournal([])
     const withPowers = gameMode === 'volees' && powersEnabled
     if (withPowers) {
-      const drawn = drawAssignments(order.length)
+      const drawn = drawAssignments(lineupIds.length)
       setAssignments(drawn)
       setJournal([])
       // Le tirage est révélé joueur par joueur, façon annonceur.
       drawn.forEach((powerId, i) => {
         const def = POWER_BY_ID[powerId]
-        const player = players.find((p) => p.id === order[i])
+        const player = players.find((p) => p.id === lineupIds[i])
         toast(`${def.emoji} ${player?.name ?? '?'} reçoit « ${def.title} » — ${def.description}`)
       })
     } else {
       setAssignments(null)
       setJournal([])
     }
-    const first = players.find((p) => p.id === order[0])
+    const first = players.find((p) => p.id === lineupIds[0])
     announce({
       lead:
         gameMode === '301'
@@ -1029,10 +1036,15 @@ export default function TirerPage() {
     reset()
   }
 
-  async function save() {
+  /**
+   * Enregistre la partie, puis quitte l'écran de jeu ou, en revanche,
+   * relance aussitôt le même jeu avec les mêmes joueurs.
+   */
+  async function save(then: 'leave' | 'rematch' = 'leave') {
     // Verrou anti double-clic : une partie ne s'enregistre qu'une fois.
     if (saving || savedRef.current) return
     setSaving(true)
+    setPendingRematch(then === 'rematch')
     const powersRows =
       powersActive && powersReplay !== null && assignments !== null
         ? sessionPowers(powersReplay, assignments)
@@ -1091,13 +1103,20 @@ export default function TirerPage() {
       savedRef.current = true
       localStorage.removeItem(IN_PROGRESS_KEY)
       stopLive()
-      toast('Partie enregistrée — le classement est à jour', 'success')
       // reset immédiat : le bouton disparaît, impossible de ré-enregistrer
       setStarted(false)
       setDartsByPlayer([])
       setMatchId(null)
       setStartedAt(null)
       setSaving(false)
+      if (then === 'rematch') {
+        toast('Partie enregistrée — revanche !', 'success')
+        // Chacun ouvre à son tour : le joueur suivant commence la revanche.
+        // En flétanque, les équipes restent les mêmes et l'ouverture est retirée.
+        start(gameMode === 'fletanque' ? order : [...order.slice(1), order[0]], true)
+        return
+      }
+      toast('Partie enregistrée — le classement est à jour', 'success')
       // Une rencontre de tournoi ramène au tournoi ; hors classement (301,
       // flétanque, pouvoirs…), direction l'historique plutôt que le tableau.
       const backToTournament = tournamentMatch !== null
@@ -1140,7 +1159,7 @@ export default function TirerPage() {
         <button
           type="button"
           className="button-primary"
-          onClick={start}
+          onClick={() => start()}
           disabled={!first || !second}
         >
           Lancer la rencontre
@@ -1303,7 +1322,12 @@ export default function TirerPage() {
             })}
           </div>
         </section>
-        <button type="button" className="button-primary" disabled={missing > 0} onClick={start}>
+        <button
+          type="button"
+          className="button-primary"
+          disabled={missing > 0}
+          onClick={() => start()}
+        >
           {startLabel}
         </button>
       </div>
@@ -1432,8 +1456,18 @@ export default function TirerPage() {
           disabled={saving}
           onClick={() => void save()}
         >
-          {saving ? 'Enregistrement…' : 'Enregistrer les scores'}
+          {saving && !pendingRematch ? 'Enregistrement…' : 'Enregistrer les scores'}
         </button>
+        {tournamentMatch === null && (
+          <button
+            type="button"
+            className="button-secondary"
+            disabled={saving}
+            onClick={() => void save('rematch')}
+          >
+            {saving && pendingRematch ? 'Enregistrement…' : 'Enregistrer et lancer la revanche'}
+          </button>
+        )}
         <button type="button" className="button-ghost" onClick={() => void abandon()}>
           Abandonner la partie
         </button>
