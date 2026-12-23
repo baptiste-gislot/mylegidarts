@@ -1909,13 +1909,36 @@ button.board__row {
 
 .chart {
   background: var(--surface);
-  padding: 12px 12px 8px;
+  padding: 0 12px 8px;
 }
 
 .chart svg {
   display: block;
-  width: 100%;
-  height: auto;
+}
+
+.chart__scroller {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* Toujours visible quand la courbe déborde : au kiosque, à la souris, c'est
+   la seule façon de voir qu'il y a une suite. */
+.chart__scroller::-webkit-scrollbar {
+  height: 10px;
+}
+
+.chart__scroller::-webkit-scrollbar-track {
+  background: var(--bg);
+  border-radius: 5px;
+}
+
+.chart__scroller::-webkit-scrollbar-thumb {
+  background: var(--heat-2);
+  border-radius: 5px;
+}
+
+.chart__scroller::-webkit-scrollbar-thumb:hover {
+  background: var(--text-dim);
 }
 
 .chart__grid {
@@ -1941,27 +1964,79 @@ button.board__row {
   stroke-width: 1.5;
 }
 
-.chart__dot--record {
+.chart__dot--record,
+.chart__dot--active {
   fill: var(--text);
 }
 
 .chart__label {
   fill: var(--text);
   font-family: var(--font-display-stack);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--fs-body);
+  font-weight: 700;
 }
 
 .chart__label--muted {
   fill: var(--text-dim);
 }
 
-.chart__caption {
+.chart__plot {
+  position: relative;
+  /* Le doigt parcourt la courbe à l'horizontale, la page défile à la verticale. */
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+/* Une courbe qui déborde se fait défiler au doigt : un appui choisit le point. */
+.chart__plot--wide {
+  touch-action: auto;
+}
+
+/* Vers l'intérieur : la zone qui défile couperait un contour extérieur. */
+.chart__plot:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: -2px;
+}
+
+.chart__cursor {
+  stroke: var(--text-dim);
+  stroke-width: 1;
+}
+
+.chart__tip {
+  position: absolute;
+  z-index: 1;
   display: flex;
-  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-1) 10px;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--bg);
+  font-size: var(--fs-footnote);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.chart__tip-score {
+  font-family: var(--font-display-stack);
+  font-size: var(--fs-lead);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.chart__axis {
+  position: relative;
+  height: 24px;
   font-size: var(--fs-caption);
   color: var(--text-dim);
-  padding: 4px 2px 0;
+}
+
+.chart__axis span {
+  position: absolute;
+  top: 4px;
+  transform: translateX(-50%);
+  white-space: nowrap;
 }
 
 /* ---------- Heatmap de la cible ---------- */
