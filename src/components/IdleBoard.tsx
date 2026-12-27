@@ -2,12 +2,18 @@
 
 import { useEffect, useRef, useState } from 'react'
 import type { Stage } from '@/lib/board3d/stage'
+import type { Mood } from '@/lib/calendar'
 import { playerColor } from '@/lib/playerColors'
 import { BOARD_MM, dartAt, type Impact } from '@/lib/realBoard'
-import { DARTS_PER_VOLLEY } from '@/lib/scoring'
+import { DARTS_PER_VOLLEY, dartLabel, sessionTotal } from '@/lib/scoring'
+import { thock } from '@/lib/sound'
 
 /** Un lancer toutes les trois secondes ; la cible se vide au lancer qui suit une volée. */
 const THROW_MS = 3000
+/** Après un lancer pour rire, on laisse le temps du suivant avant de reprendre la main. */
+const FUN_MS = 6000
+/** Le plan serré sur le haut de la cible, où tombent les fléchettes. */
+const CLOSE_SHOT = 1
 
 /** Un lancer honnête : il vise le triple 20 et s'éparpille autour. */
 function strayDart(): Impact | null {
@@ -21,13 +27,25 @@ function strayDart(): Impact | null {
 /**
  * Le décor de l'écran d'attente : le plateau 3D, où des fléchettes se plantent
  * toutes seules. `shot` change de plan. Sans 3D, il n'affiche rien et
- * l'écran d'attente garde son fond uni.
+ * l'écran d'attente garde son fond uni. Chaque unité de `throws` est un clic :
+ * une fléchette lancée pour rire, qui ne compte nulle part.
  */
-export function IdleBoard({ shot }: { shot: number }) {
+export function IdleBoard({
+  shot,
+  throws,
+  mood,
+}: {
+  shot: number
+  throws: number
+  mood: Mood | null
+}) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const regionRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<Stage | null>(null)
   const [state, setState] = useState<'charge' | 'antenne' | 'panne'>('charge')
+  /** La volée pour rire en cours ; null quand le plateau joue tout seul. */
+  const [fun, setFun] = useState<Impact[] | null>(null)
+  const throwRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     const container = sceneRef.current
@@ -35,11 +53,14 @@ export function IdleBoard({ shot }: { shot: number }) {
     if (!container || !region) return
     let cancelled = false
     let stage: Stage | null = null
-    let throws: ReturnType<typeof setInterval> | undefined
+    let timer: ReturnType<typeof setInterval> | undefined
     const fail = () => {
-      clearInterval(throws)
+      clearInterval(timer)
       if (!cancelled) setState('panne')
     }
+
+    /** Quelqu'un lance pour rire. */
+    let playing = false
 
     const start = async () => {
       const [{ createStage }] = await Promise.all([
@@ -52,6 +73,8 @@ export function IdleBoard({ shot }: { shot: number }) {
         region,
         adaptive: true,
         ambient: true,
+        mood,
+        onHit: () => playing && thock(),
         onAim: () => {},
         onPick: () => {},
         onLost: fail,
@@ -61,23 +84,53 @@ export function IdleBoard({ shot }: { shot: number }) {
 
       let volley: Impact[] = []
       let turn = 0
-      throws = setInterval(() => {
-        if (volley.length === DARTS_PER_VOLLEY) {
+      const add = () => {
+        volley = [...volley, strayDart()].filter((dart) => dart !== null)
+      }
+      const auto = () => {
+        if (playing || volley.length === DARTS_PER_VOLLEY) {
           volley = []
           turn += 1
-        } else volley = [...volley, strayDart()].filter((dart) => dart !== null)
+        } else add()
+        if (playing) {
+          playing = false
+          setFun(null)
+          clearInterval(timer)
+          timer = setInterval(auto, THROW_MS)
+        }
         stage?.show(volley, playerColor(turn))
-      }, THROW_MS)
+      }
+      timer = setInterval(auto, THROW_MS)
+      throwRef.current = () => {
+        if (!playing || volley.length === DARTS_PER_VOLLEY) {
+          stage?.show([], playerColor(turn))
+          volley = []
+          turn += 1
+        }
+        if (!playing) stage?.shot(CLOSE_SHOT)
+        playing = true
+        add()
+        stage?.show(volley, playerColor(turn))
+        setFun(volley)
+        clearInterval(timer)
+        timer = setInterval(auto, FUN_MS)
+      }
     }
     void start().catch(fail)
 
     return () => {
       cancelled = true
-      clearInterval(throws)
+      clearInterval(timer)
       stage?.dispose()
       stageRef.current = null
+      throwRef.current = null
+      setFun(null)
     }
-  }, [])
+  }, [mood])
+
+  useEffect(() => {
+    if (throws > 0) throwRef.current?.()
+  }, [throws])
 
   useEffect(() => {
     if (state === 'antenne') stageRef.current?.shot(shot)
@@ -92,6 +145,12 @@ export function IdleBoard({ shot }: { shot: number }) {
         aria-hidden="true"
       />
       <div ref={regionRef} className="attente__region" aria-hidden="true" />
+      {fun && (
+        <p className="attente__fun" key={fun.length}>
+          <span>Pour rire</span>
+          {fun.length < DARTS_PER_VOLLEY ? fun.map(dartLabel).join('  ') : `${sessionTotal(fun)} !`}
+        </p>
+      )}
     </>
   )
 }

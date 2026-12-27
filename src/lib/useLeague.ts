@@ -34,6 +34,8 @@ export interface PlayerRow {
   nickname: string | null
   /** Chemin du MP3 de signature dans le bucket storage « signatures ». */
   signature_path: string | null
+  /** « MM-JJ », sans l'année. Absent tant que la migration v13 n'est pas passée. */
+  birthday?: string | null
   created_at: string
 }
 
@@ -112,6 +114,8 @@ export interface LeagueData {
   removePlayer: (playerId: string, code: string) => Promise<string | null>
   setNickname: (playerId: string, nickname: string) => Promise<string | null>
   setSignature: (playerId: string, file: File | null) => Promise<string | null>
+  /** Enregistre (« MM-JJ ») ou efface (null) l'anniversaire d'un joueur. */
+  setBirthday: (playerId: string, birthday: string | null) => Promise<string | null>
   addPunchline: (punchline: Punchline) => Promise<string | null>
   updatePunchline: (id: string, text: string, threshold: number) => Promise<string | null>
   removePunchline: (id: string) => Promise<string | null>
@@ -329,6 +333,14 @@ export function useLeague(): LeagueData {
     return null
   }
 
+  async function setBirthday(playerId: string, birthday: string | null): Promise<string | null> {
+    if (!supabase) return 'Supabase n’est pas configuré.'
+    const { error: err } = await supabase.from('players').update({ birthday }).eq('id', playerId)
+    if (err) return err.message
+    await refetch()
+    return null
+  }
+
   /** Dépose (file) ou retire (null) la signature sonore d'un joueur. */
   async function setSignature(playerId: string, file: File | null): Promise<string | null> {
     if (!supabase) return 'Supabase n’est pas configuré.'
@@ -452,6 +464,7 @@ export function useLeague(): LeagueData {
     removePlayer,
     setNickname,
     setSignature,
+    setBirthday,
     addPunchline,
     updatePunchline,
     removePunchline,

@@ -1,4 +1,4 @@
--- Schéma complet MyLegiDarts (version 12).
+-- Schéma complet MyLegiDarts (version 13).
 -- Pour une installation neuve : exécuter ce fichier dans le SQL Editor.
 -- Pour une base existante : exécuter les fichiers de migrations/ dans l'ordre.
 
@@ -8,8 +8,12 @@ create table if not exists public.players (
   nickname text,
   -- Chemin du MP3 de signature dans le bucket storage « signatures ».
   signature_path text,
+  -- Anniversaire « MM-JJ », sans l'année.
+  birthday text,
   created_at timestamptz not null default now(),
-  constraint players_name_unique unique (name)
+  constraint players_name_unique unique (name),
+  constraint players_birthday_check
+    check (birthday ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
 );
 
 -- Un tournoi ne stocke que ce qui ne se déduit pas des parties : sa
@@ -210,7 +214,7 @@ create table if not exists public.schema_version (
 );
 alter table public.schema_version enable row level security;
 create policy "version open read" on public.schema_version for select using (true);
-insert into public.schema_version (id, version) values (1, 12)
+insert into public.schema_version (id, version) values (1, 13)
 on conflict (id) do update set version = 12;
 
 -- ---------- Signatures sonores (storage) ----------

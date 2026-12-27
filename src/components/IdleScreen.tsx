@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { updateReady, watchForUpdates } from '@/lib/appUpdate'
+import { isBirthday, moodOf } from '@/lib/calendar'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import { hasMatchInProgress } from '@/lib/matchInProgress'
 import { playerFigures } from '@/lib/playerFigures'
 import { MIN_RANKED_GAMES } from '@/lib/ranking'
 import { computeRecords } from '@/lib/records'
+import { setRetro } from '@/lib/retro'
 import { playableRencontres, replayTournament } from '@/lib/tournament'
 import { monthKey, type PlayerRow } from '@/lib/useLeague'
 import { useAllSessionStats } from '@/lib/useSessions'
@@ -19,6 +21,8 @@ import { PlayerAvatar } from './PlayerAvatar'
 const IDLE_DELAY_MS = 2 * 60 * 1000
 /** Durée d'affichage de chaque écran de la rotation. */
 const SLIDE_MS = 12 * 1000
+/** Un clic déplace toujours un peu la souris : en deçà, l'écran d'attente reste. */
+const WAKE_TRAVEL_PX = 60
 const WAKE_EVENTS = ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'] as const
 
 const monthName = new Intl.DateTimeFormat('fr-FR', { month: 'long' })
@@ -34,10 +38,12 @@ function challengeTitle(date: Date): string {
 /**
  * L'écran d'attente du kiosque : il prend l'antenne après deux minutes sans
  * activité, uniquement sur un poste à souris et jamais pendant une partie.
- * Le moindre mouvement rend la main.
+ * Un mouvement de souris rend la main ; un clic sans bouger lance une
+ * fléchette pour rire.
  */
 export function IdleWatcher() {
   const [idle, setIdle] = useState(false)
+  const [throws, setThrows] = useState(0)
 
   useEffect(() => {
     // Sur téléphone, un écran qui s'allume tout seul gênerait plus qu'il n'aide.
@@ -50,10 +56,31 @@ export function IdleWatcher() {
         if (hasMatchInProgress()) arm()
         // Personne ne joue : c'est le moment de charger la nouvelle version.
         else if (updateReady()) window.location.reload()
-        else setIdle(true)
+        else {
+          travel = 0
+          onAir = true
+          setRetro(false)
+          setThrows(0)
+          setIdle(true)
+        }
       }, IDLE_DELAY_MS)
     }
-    const wake = () => {
+    let onAir = false
+    let travel = 0
+    let moved = 0
+    const wake = (event: Event) => {
+      if (onAir && event.type === 'pointerdown') {
+        travel = 0
+        setThrows((n) => n + 1)
+        return
+      }
+      if (onAir && event instanceof PointerEvent && event.type === 'pointermove') {
+        if (event.timeStamp - moved > 1000) travel = 0
+        moved = event.timeStamp
+        travel += Math.abs(event.movementX) + Math.abs(event.movementY)
+        if (travel < WAKE_TRAVEL_PX) return
+      }
+      onAir = false
       setIdle(false)
       arm()
     }
@@ -66,12 +93,12 @@ export function IdleWatcher() {
     }
   }, [])
 
-  return idle ? <IdleScreen /> : null
+  return idle ? <IdleScreen throws={throws} /> : null
 }
 
-type Slide = 'tournoi' | 'annee' | 'defi' | 'records' | 'joueur' | 'appel'
+type Slide = 'anniversaire' | 'tournoi' | 'annee' | 'defi' | 'records' | 'joueur' | 'appel'
 
-function IdleScreen() {
+function IdleScreen({ throws }: { throws: number }) {
   const { players, stats, gameCounts } = useLeagueContext()
   const { rows } = useAllSessionStats()
   const { tournaments } = useTournaments()
@@ -129,7 +156,10 @@ function IdleScreen() {
   const upcoming =
     tournamentView && !tournamentView.finished ? playableRencontres(tournamentView).slice(0, 4) : []
 
+  const celebrated = players.filter((p) => isBirthday(p.birthday, now))
+
   const slides: Slide[] = [
+    ...(celebrated.length > 0 ? (['anniversaire'] as const) : []),
     ...(upcoming.length > 0 ? (['tournoi'] as const) : []),
     ...(retro ? (['annee'] as const) : []),
     ...(month.length > 0 ? (['defi'] as const) : []),
@@ -142,7 +172,7 @@ function IdleScreen() {
 
   return (
     <div className="attente" role="region" aria-label="Écran d’attente">
-      <IdleBoard shot={step} />
+      <IdleBoard shot={step} throws={throws} mood={moodOf(now)} />
       <header className="attente__bar">
         <span className="attente__bug" aria-hidden="true">
           <span>MyLegi</span>
@@ -154,6 +184,18 @@ function IdleScreen() {
       </header>
 
       <div key={step} className="attente__stage">
+        {slide === 'anniversaire' && (
+          <div className="attente__call">
+            <h2 className="attente__headline">
+              Joyeux anniversaire {celebrated.map((p) => p.name).join(' et ')} !
+            </h2>
+            <p className="attente__lede">
+              La cible {celebrated.length > 1 ? 'les' : 'l’'}
+              {celebrated.length > 1 ? ' attend' : 'attend'} pour trois fléchettes d’honneur.
+            </p>
+          </div>
+        )}
+
         {slide === 'tournoi' && latest && (
           <>
             <h2 className="attente__title">{latest.name}</h2>

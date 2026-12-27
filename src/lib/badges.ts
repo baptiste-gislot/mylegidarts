@@ -1,5 +1,6 @@
+import { isBlank, isBreakfast, MISSING_TOTAL } from './eggs'
 import type { Dart } from './scoring'
-import { count180s, DARTS_PER_SESSION } from './scoring'
+import { count180s, DARTS_PER_SESSION, DARTS_PER_VOLLEY, sessionTotal, volleys } from './scoring'
 import type { DuelStatRow } from './useLeague'
 
 export interface Badge {
@@ -9,18 +10,23 @@ export interface Badge {
   /** Condition à remplir, affichée telle quelle sous le badge. */
   description: string
   earned: boolean
+  /** Caché derrière « ??? » tant qu'il n'est pas débloqué. */
+  secret?: boolean
 }
 
 /** Sous-ensemble de SessionRow suffisant pour calculer les trophées. */
 interface BadgeSession {
   darts: Dart[]
   total: number
+  created_at: string
 }
 
 /** Total de session qui vaut le trophée « Grosse artillerie ». */
 export const BIG_SESSION = 400
 /** Victoires contre un même adversaire pour « Bête noire ». */
 export const NEMESIS_WINS = 10
+/** Les trophées secrets ne comptent que les parties jouées depuis leur mise en ligne. */
+export const SECRETS_SINCE = '2026-12-27T19:28:00Z'
 
 /** Trophées du joueur, tous listés — `earned` dit lesquels sont débloqués. */
 export function computeBadges(sessions: BadgeSession[], duels: DuelStatRow[]): Badge[] {
@@ -31,6 +37,10 @@ export function computeBadges(sessions: BadgeSession[], duels: DuelStatRow[]): B
   )
   const bigSession = sessions.some((s) => s.total >= BIG_SESSION)
   const nemesis = duels.some((d) => d.wins >= NEMESIS_WINS)
+  const recent = sessions.filter((s) => new Date(s.created_at) >= new Date(SECRETS_SINCE))
+  const recentVolleys = recent.flatMap((s) => volleys(s.darts))
+  const threw = (total: number) =>
+    recentVolleys.some((v) => v.length === DARTS_PER_VOLLEY && sessionTotal(v) === total)
   const untouchable = duels.length >= 2 && duels.every((d) => d.wins > d.losses)
 
   return [
@@ -96,6 +106,46 @@ export function computeBadges(sessions: BadgeSession[], duels: DuelStatRow[]): B
       label: 'Intouchable',
       description: 'Mener tous ses face-à-face',
       earned: untouchable,
+    },
+    {
+      id: 'secret-404',
+      icon: '👻',
+      label: 'Introuvable',
+      description: `Une partie à ${MISSING_TOTAL} tout rond`,
+      earned: recent.some((s) => s.total === MISSING_TOTAL),
+      secret: true,
+    },
+    {
+      id: 'secret-air',
+      icon: '🌬️',
+      label: 'Courant d’air',
+      description: 'Trois ratés dans la même volée',
+      earned: recentVolleys.some(isBlank),
+      secret: true,
+    },
+    {
+      id: 'secret-breakfast',
+      icon: '🥐',
+      label: 'Petit déjeuner',
+      description: 'Un 20, un 5 et un 1 dans la même volée',
+      earned: recentVolleys.some(isBreakfast),
+      secret: true,
+    },
+    {
+      id: 'secret-42',
+      icon: '🐬',
+      label: 'La réponse',
+      description: 'Une volée à 42',
+      earned: threw(42),
+      secret: true,
+    },
+    {
+      id: 'secret-69',
+      icon: '😏',
+      label: 'Nice',
+      description: 'Une volée à 69',
+      earned: threw(69),
+      secret: true,
     },
   ]
 }

@@ -19,6 +19,8 @@ interface EntreeProps {
   rank: number
   game: string
   figures: PlayerFigure[]
+  /** C'est son anniversaire. */
+  birthday?: boolean
   /** Le plateau 3D, quand il y en a un, sert de décor. */
   board: RefObject<BoardHandle | null>
   onDone: () => void
@@ -36,6 +38,7 @@ export function Entree({
   rank,
   game,
   figures,
+  birthday,
   board,
   onDone,
   onSkip,
@@ -77,7 +80,7 @@ export function Entree({
       {phase !== 'noir' && (
         <div className="entree__card" role="status">
           <p className="entree__title">
-            Entrée en piste <span>{game}</span>
+            {birthday ? 'Joyeux anniversaire' : 'Entrée en piste'} <span>{game}</span>
           </p>
           <p className="entree__name">{name}</p>
           {nickname && <p className="entree__nick">« {nickname} »</p>}

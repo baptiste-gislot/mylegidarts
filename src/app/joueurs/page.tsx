@@ -8,6 +8,7 @@ import { PLAYERS_LINKS, SectionNav } from '@/components/SectionNav'
 import { SetupNotice } from '@/components/SetupNotice'
 import { Sheet } from '@/components/Sheet'
 import { useToast } from '@/components/Toaster'
+import { birthdayLabel, parseBirthday } from '@/lib/calendar'
 import {
   DELETE_CODE_INPUT,
   forgetDeleteCode,
@@ -32,6 +33,7 @@ export default function JoueursPage() {
     removePlayer,
     setNickname,
     setSignature,
+    setBirthday,
   } = useLeagueContext()
 
   // Choix du MP3 de signature : un seul input caché pour toute la liste,
@@ -73,6 +75,32 @@ export default function JoueursPage() {
     const err = await setNickname(playerId, nickname)
     if (err) setFormError(err)
     else toast(nickname.trim() ? `${playerName} devient « ${nickname.trim()} »` : 'Surnom retiré')
+  }
+
+  async function editBirthday(player: PlayerRow) {
+    const answer = await ask({
+      title: `Anniversaire de ${player.name}`,
+      body: 'Le jour et le mois suffisent, par exemple 27/12. Laissez vide pour le retirer.',
+      confirmLabel: 'Enregistrer l’anniversaire',
+      input: {
+        label: 'Jour et mois',
+        initial: player.birthday ? birthdayLabel(player.birthday) : '',
+        placeholder: 'JJ/MM',
+        maxLength: 5,
+      },
+    })
+    if (!answer) return
+    const birthday = parseBirthday(answer.value)
+    if (birthday === null && answer.value.trim()) {
+      setFormError(
+        `« ${answer.value.trim()} » n’est pas une date. Écrivez le jour puis le mois : 27/12.`,
+      )
+      return
+    }
+    const err = await setBirthday(player.id, birthday)
+    setFormError(err)
+    if (!err)
+      toast(birthday ? `C’est noté pour le ${birthdayLabel(birthday)}` : 'Anniversaire retiré')
   }
 
   function pickSignature(player: PlayerRow) {
@@ -237,6 +265,18 @@ export default function JoueursPage() {
           >
             {managed.nickname ? 'Changer le surnom' : 'Donner un surnom'}
           </button>
+          {/* La colonne n'existe qu'une fois la migration v13 passée. */}
+          {'birthday' in managed && (
+            <button
+              type="button"
+              className="sheet__action"
+              onClick={() => void editBirthday(managed)}
+            >
+              {managed.birthday
+                ? `Changer l’anniversaire (${birthdayLabel(managed.birthday)})`
+                : 'Ajouter un anniversaire'}
+            </button>
+          )}
           <button type="button" className="sheet__action" onClick={() => pickSignature(managed)}>
             {managed.signature_path
               ? 'Remplacer la signature sonore'

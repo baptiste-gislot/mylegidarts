@@ -1,6 +1,6 @@
 import { SerwistProvider } from '@serwist/turbopack/react'
 import type { Metadata, Viewport } from 'next'
-import { Archivo, Big_Shoulders, Noto_Color_Emoji } from 'next/font/google'
+import { Archivo, Big_Shoulders, Jersey_10, Noto_Color_Emoji } from 'next/font/google'
 import { AppShell } from '@/components/AppShell'
 import './globals.css'
 
@@ -25,6 +25,14 @@ const emoji = Noto_Color_Emoji({
   variable: '--font-emoji',
   preload: false,
   adjustFontFallback: false,
+})
+
+// Le lettrage du mode 8 bits (voir Secrets) : téléchargé seulement s'il s'affiche.
+const retro = Jersey_10({
+  weight: '400',
+  subsets: ['latin'],
+  variable: '--font-retro',
+  preload: false,
 })
 
 export const metadata: Metadata = {
@@ -54,7 +62,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="fr" className={`${display.variable} ${body.variable} ${emoji.variable}`}>
+    <html
+      lang="fr"
+      className={`${display.variable} ${body.variable} ${emoji.variable} ${retro.variable}`}
+    >
       <body>
         <SerwistProvider swUrl="/serwist/sw.js" disable={process.env.NODE_ENV === 'development'}>
           <AppShell>{children}</AppShell>

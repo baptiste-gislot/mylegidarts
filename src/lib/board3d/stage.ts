@@ -1,5 +1,7 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import type { Mood } from '@/lib/calendar'
+import type { Prank } from '@/lib/eggs'
 import { type FrameReport, frameReport } from '@/lib/frameStats'
 import { dartAt, FLIGHT_MS, type Impact } from '@/lib/realBoard'
 import { type Dart, dartValue } from '@/lib/scoring'
@@ -32,6 +34,8 @@ export interface StageOptions {
   adaptive?: boolean
   /** Décor d'attente : la caméra flâne d'un plan à l'autre, à cadence réduite. */
   ambient?: boolean
+  /** L'habillage du jour : Noël, Halloween… */
+  mood?: Mood | null
   /** Le segment sous le curseur, et où le nommer à l'écran. Null hors de la cible. */
   onAim: (dart: Dart | null, x: number, y: number) => void
   onPick: (impact: Impact) => void
@@ -66,6 +70,10 @@ export interface Stage {
    * décroche.
    */
   ceremony: (kind: Ceremony | null, color: string) => void
+  /** Un clin d'œil du plateau, qui finit toujours cible en place ; null l'interrompt. */
+  prank: (kind: Prank | null) => void
+  /** Rendu en gros pixels ; la visée garde toute sa précision. */
+  setRetro: (on: boolean) => void
   /** Passe au plan suivant du décor d'attente. */
   shot: (index: number) => void
   bench: (onLevel: (level: Level) => void) => Promise<BenchLine[] | null>
@@ -122,6 +130,13 @@ const CROWN_PULSE_S = 0.8
 /** La fléchette du dernier : plantée sous le double 3, elle tient, glisse, puis tombe. */
 const SLIP = { spot: { sector: 0, mult: 1, x: 4, y: -186 } as Impact, holds: 1.5, slides: 0.6 }
 
+/** Durée d'un clin d'œil du plateau. */
+const PRANK_S = 3.2
+/** Trois éclairs de photographe, assez espacés pour ne pas clignoter. */
+const FLASHES = [0.3, 0.95, 1.7]
+const KEY_COLOR = '#fff3da'
+const RETRO_RATIO = 0.22
+
 const REPLAY = { throwAt: 0.45, flight: 1.5, cut: 2.75, end: 4.5 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -161,7 +176,7 @@ export function createStage(options: StageOptions): Stage {
   scene.environment = environment.texture
   scene.environmentIntensity = ROOM_LIGHT
 
-  const key = new THREE.SpotLight('#fff3da', KEY_LIGHT, 0, 0.36, 0.5, 0)
+  const key = new THREE.SpotLight(KEY_COLOR, KEY_LIGHT, 0, 0.36, 0.5, 0)
   key.position.set(-2.8, 5, 9.5)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
@@ -174,8 +189,11 @@ export function createStage(options: StageOptions): Stage {
   const fontFamily =
     getComputedStyle(document.body).getPropertyValue('--font-display').trim() || 'sans-serif'
   const face = buildFace(fontFamily)
-  const decor = buildDecor()
-  scene.add(face.group, decor.group)
+  const decor = buildDecor(options.mood ?? null)
+  /** La cible et ses fléchettes, d'un bloc : c'est ce que les clins d'œil bousculent. */
+  const rig = new THREE.Group()
+  rig.add(face.group)
+  scene.add(rig, decor.group)
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60)
   camera.layers.enable(DART_LAYER)
@@ -205,7 +223,11 @@ export function createStage(options: StageOptions): Stage {
   let now = performance.now() / 1000
   const recent: number[] = []
 
-  const pixelRatio = () => (level === 'complet' ? Math.min(window.devicePixelRatio, 2) : 1)
+  let retro = false
+  const pixelRatio = () => {
+    if (retro) return RETRO_RATIO
+    return level === 'complet' ? Math.min(window.devicePixelRatio, 2) : 1
+  }
 
   function resize() {
     view.width = Math.max(1, container.clientWidth)
@@ -311,7 +333,7 @@ export function createStage(options: StageOptions): Stage {
   function plant(impact: Impact, color: string, instant = calm) {
     const model = kit.build(color, DART_LAYER, LENS_LAYER)
     model.mark.position.set(impact.x * MM, impact.y * MM, 0.02)
-    scene.add(model.pivot, model.mark)
+    rig.add(model.pivot, model.mark)
     darts.push({
       model,
       impact,
@@ -322,7 +344,7 @@ export function createStage(options: StageOptions): Stage {
   }
 
   function remove(dart: PlantedDart) {
-    scene.remove(dart.model.pivot, dart.model.mark)
+    rig.remove(dart.model.pivot, dart.model.mark)
     dart.model.dispose()
     renderer.shadowMap.needsUpdate = true
   }
@@ -458,7 +480,7 @@ export function createStage(options: StageOptions): Stage {
     decor.cheerUntil(now)
     const model = kit.build(color, DART_LAYER, LENS_LAYER)
     model.mark.visible = false
-    scene.add(model.pivot, model.mark)
+    rig.add(model.pivot, model.mark)
     slipping = { model, impact: SLIP.spot, start: now, duration: 0, landed: true }
     // Les fléchettes de la partie laissent la cible au dernier.
     for (const dart of darts) retire(dart)
@@ -498,6 +520,59 @@ export function createStage(options: StageOptions): Stage {
     // L'empennage pique du nez avant que la pointe ne lâche.
     pivot.rotation.set(-TILT + slide * slide * 0.9 + fall * 3, 0, 1.4)
     if (age < SLIP.slides + 1.5) renderer.shadowMap.needsUpdate = true
+  }
+
+  let prank: { kind: Prank; start: number; beat: number } | null = null
+
+  function setPrank(kind: Prank | null) {
+    prank = kind && !calm ? { kind, start: now, beat: -1 } : null
+    rig.position.set(0, 0, 0)
+    rig.rotation.set(0, 0, 0)
+    key.color.set(KEY_COLOR)
+    light(1)
+    renderer.shadowMap.needsUpdate = true
+  }
+
+  function movePrank() {
+    if (!prank) return
+    const age = now - prank.start
+    const t = age / PRANK_S
+    if (t >= 1) {
+      setPrank(null)
+      return
+    }
+    const { smootherstep } = THREE.MathUtils
+    /** Vrai une fois à chaque nouveau battement. */
+    const beat = (index: number) => {
+      if (!prank || index <= prank.beat) return false
+      prank.beat = index
+      return true
+    }
+    if (prank.kind === 'fuite') {
+      // Elle roule hors du champ, puis revient de l'autre côté comme si de rien n'était.
+      const x = t < 0.5 ? 13 * smootherstep(t, 0.04, 0.3) : -13 * (1 - smootherstep(t, 0.62, 0.96))
+      rig.position.x = x
+      rig.rotation.z = -x / 2.25
+    } else if (prank.kind === 'roulade') {
+      const turn = smootherstep(t, 0.02, 0.62)
+      rig.rotation.z = -Math.PI * 2 * turn
+      rig.position.y = Math.sin(Math.PI * turn) * 0.22
+    } else if (prank.kind === 'panne') {
+      const flicker = age < 0.5 ? (Math.sin(age * 38) > 0 ? 0.5 : 0.1) : 0
+      light(Math.max(flicker, smootherstep(t, 0.8, 0.98)))
+    } else if (prank.kind === 'disco') {
+      key.color.setHSL((age * 0.42) % 1, 0.75, 0.68)
+      decor.cheerUntil(now + 0.4)
+      const index = Math.floor(age / 0.45)
+      if (beat(index)) decor.pulse(`hsl(${(index * 67) % 360}, 90%, 60%)`, 0.8, now)
+    } else if (prank.kind === 'flashs') {
+      decor.cheerUntil(now + 0.4)
+      const past = FLASHES.filter((at) => at <= age)
+      const since = age - (past.at(-1) ?? -9)
+      key.intensity = KEY_LIGHT * (1 + 0.9 * Math.exp(-since * 9))
+      if (past.length > 0 && beat(past.length)) decor.pulse('#dfe6ff', 0.7, now)
+    }
+    renderer.shadowMap.needsUpdate = true
   }
 
   const shot = { index: 0, start: now }
@@ -564,6 +639,12 @@ export function createStage(options: StageOptions): Stage {
         camera.position.z += swing * 1.2
       }
     }
+    if (prank?.kind === 'secousse') {
+      const age = now - prank.start
+      const force = 0.34 * Math.exp(-age * 2.6)
+      camera.position.x += Math.sin(age * 41) * force
+      camera.position.y += Math.sin(age * 53) * force * 0.8
+    }
     frameOn(framing)
     camera.lookAt(lookAt)
     camera.updateMatrixWorld()
@@ -629,6 +710,7 @@ export function createStage(options: StageOptions): Stage {
     for (const entry of darts) moveDart(entry)
     moveLeaving()
     moveCeremony()
+    movePrank()
     decor.update(now)
     const lensAt = aim()
 
@@ -643,6 +725,7 @@ export function createStage(options: StageOptions): Stage {
   })
 
   function clear() {
+    setPrank(null)
     ceremony(null, '')
     for (const dart of darts) remove(dart)
     for (const { dart } of leaving) remove(dart)
@@ -715,6 +798,12 @@ export function createStage(options: StageOptions): Stage {
     replay: startReplay,
     cutReplay: endReplay,
     ceremony,
+    prank: setPrank,
+    setRetro: (on) => {
+      retro = on
+      canvas.style.imageRendering = on ? 'pixelated' : ''
+      resize()
+    },
     shot: (index) => {
       shot.index = index
       shot.start = now

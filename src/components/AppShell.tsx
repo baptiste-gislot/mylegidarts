@@ -6,6 +6,7 @@ import { announcerVoice, warmUpVoices } from '@/lib/sound'
 import { DialogProvider } from './Dialog'
 import { IdleWatcher } from './IdleScreen'
 import { InstallBanner } from './InstallBanner'
+import { Secrets } from './Secrets'
 import { SoundToggle } from './SoundToggle'
 import { TabBar } from './TabBar'
 import { ToastProvider } from './Toaster'
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <TabBar />
           </div>
           <IdleWatcher />
+          <Secrets />
         </LeagueProvider>
       </DialogProvider>
     </ToastProvider>

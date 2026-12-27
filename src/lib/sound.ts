@@ -21,6 +21,7 @@ export function setSoundsEnabled(on: boolean): void {
   if (!on) {
     stopSignature?.()
     stopCrowd?.()
+    stopTune?.()
     if ('speechSynthesis' in window) window.speechSynthesis.cancel()
   }
   window.dispatchEvent(new Event(SOUND_EVENT))
@@ -106,6 +107,54 @@ export function fanfare(kind: 'perfect' | 'record'): void {
   })
 }
 
+/** Une petite mélodie synthétisée ; une note à 0 est un silence. */
+export interface Tune {
+  notes: number[]
+  wave: OscillatorType
+  /** Durée d'une note, en secondes. */
+  step: number
+}
+
+/** Coupe la mélodie en cours, s'il y en a une. */
+let stopTune: (() => void) | null = null
+
+export function tune({ notes, wave, step }: Tune): void {
+  const ac = audio()
+  if (!ac) return
+  stopTune?.()
+  const out = ac.createGain()
+  // Carré et dent de scie sonnent bien plus fort qu'une sinusoïde.
+  out.gain.value = wave === 'square' || wave === 'sawtooth' ? 0.07 : 0.16
+  out.connect(ac.destination)
+  notes.forEach((frequency, i) => {
+    if (frequency === 0) return
+    const t = ac.currentTime + i * step
+    const osc = ac.createOscillator()
+    osc.type = wave
+    osc.frequency.value = frequency
+    const gain = ac.createGain()
+    gain.gain.setValueAtTime(0.0001, t)
+    gain.gain.exponentialRampToValueAtTime(1, t + 0.012)
+    gain.gain.exponentialRampToValueAtTime(0.001, t + step * 1.6)
+    osc.connect(gain)
+    gain.connect(out)
+    osc.start(t)
+    osc.stop(t + step * 1.7)
+  })
+  stopTune = () => out.disconnect()
+}
+
+/** « Joyeux anniversaire », pour qui n'a pas de signature (l'air est dans le domaine public). */
+export function birthdayTune(): void {
+  tune({
+    notes: [
+      392, 392, 440, 440, 392, 392, 523, 523, 494, 0, 392, 392, 440, 440, 392, 392, 587, 587, 523,
+    ],
+    wave: 'triangle',
+    step: 0.2,
+  })
+}
+
 /** Baisse un son jusqu'au silence (~400 ms), puis prévient. */
 function fadeOut(audio: HTMLAudioElement, onSilent: () => void): ReturnType<typeof setInterval> {
   const fade = setInterval(() => {
@@ -140,6 +189,7 @@ export function crowd(kind: 'cri' | 'ovation'): void {
 export function hush(): void {
   fadeCrowd?.()
   stopSignature?.()
+  stopTune?.()
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
 }
 

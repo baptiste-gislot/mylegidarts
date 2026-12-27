@@ -35,6 +35,10 @@ En flétanque, une manche : les quatre joueurs tirent toutes leurs fléchettes, 
 **Équipe**:
 En flétanque, deux joueurs qui jouent ensemble contre deux autres.
 
+**Clin d'œil**:
+Une surprise de quatre secondes au plus qu'une volée ou un joueur déclenche en partie. Il ne change jamais le score et ne sort qu'une fois par partie.
+_Avoid_: Easter egg
+
 ## Classements
 
 **Défi du mois**:
@@ -50,6 +54,9 @@ _Avoid_: Face-à-face (désigne le bilan cumulé de deux joueurs)
 
 **Face-à-face**:
 Le bilan cumulé de tous les duels entre deux joueurs.
+
+**Trophée secret**:
+Un trophée affiché « ??? » au profil tant que le joueur ne l'a pas débloqué.
 
 ## Tournois
 

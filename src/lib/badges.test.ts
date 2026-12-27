@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { BIG_SESSION, computeBadges, NEMESIS_WINS } from './badges'
+import { BIG_SESSION, computeBadges, NEMESIS_WINS, SECRETS_SINCE } from './badges'
 import type { Dart } from './scoring'
 import type { DuelStatRow } from './useLeague'
 
 const d = (sector: number, mult: 1 | 2 | 3 = 1): Dart => ({ sector, mult })
-const session = (darts: Dart[]) => ({
+const session = (darts: Dart[], created_at = '2027-01-15T12:00:00Z') => ({
   darts,
+  created_at,
   total: darts.reduce((s, x) => s + x.sector * x.mult, 0),
 })
 const duel = (wins: number, losses: number): DuelStatRow => ({
@@ -50,10 +51,25 @@ describe('computeBadges', () => {
   })
 
   it('Grosse artillerie se joue au total de session', () => {
-    const big = { darts: [], total: BIG_SESSION }
-    const small = { darts: [], total: BIG_SESSION - 1 }
+    const big = { ...session([]), total: BIG_SESSION }
+    const small = { ...session([]), total: BIG_SESSION - 1 }
     expect(badge([big], [], 'big').earned).toBe(true)
     expect(badge([small], [], 'big').earned).toBe(false)
+  })
+
+  it('débloque les trophées secrets sur les parties d’après la mise en ligne', () => {
+    const won = [
+      ['secret-air', [d(0), d(0), d(0)]],
+      ['secret-breakfast', [d(1), d(20), d(5)]],
+      ['secret-42', [d(14, 3), d(0), d(0)]],
+      ['secret-69', [d(19, 3), d(12), d(0)]],
+    ] as const
+    for (const [id, darts] of won) {
+      expect(badge([session([...darts])], [], id)).toMatchObject({ earned: true, secret: true })
+      expect(badge([session([...darts], '2026-12-01T12:00:00Z')], [], id).earned).toBe(false)
+    }
+    expect(badge([{ ...session([]), total: 404 }], [], 'secret-404').earned).toBe(true)
+    expect(new Date(SECRETS_SINCE).getTime()).not.toBeNaN()
   })
 
   it('Bête noire exige les victoires contre un même adversaire', () => {

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BoardHandle } from '@/components/Board3D'
 import { DartInput, preloadBoard } from '@/components/DartInput'
 import { useDialog } from '@/components/Dialog'
+import { EggCard } from '@/components/EggCard'
 import { Entree } from '@/components/Entree'
 import { LastVolley } from '@/components/LastVolley'
 import { RollingNumber } from '@/components/RollingNumber'
@@ -14,8 +15,10 @@ import { SetupNotice } from '@/components/SetupNotice'
 import { SoundToggle } from '@/components/SoundToggle'
 import { useToast } from '@/components/Toaster'
 import { TurnGameScorer } from '@/components/TurnGameScorer'
+import { isBirthday, MOOD_GREETING, moodOf } from '@/lib/calendar'
 import { spokenCheckout, suggestCheckout } from '@/lib/checkout'
 import { fireConfetti, vibrate } from '@/lib/effects'
+import { type Egg, eggFor, standing } from '@/lib/eggs'
 import {
   drawOpener,
   type FletanqueEvent,
@@ -63,7 +66,16 @@ import {
   VOLLEYS_PER_SESSION,
 } from '@/lib/scoring'
 import { signatureUrl } from '@/lib/signatures'
-import { crowd, fanfare, hush, playSignature, say, soundsEnabled, thock } from '@/lib/sound'
+import {
+  birthdayTune,
+  crowd,
+  fanfare,
+  hush,
+  playSignature,
+  say,
+  soundsEnabled,
+  thock,
+} from '@/lib/sound'
 import { flopLine, volleyComment } from '@/lib/trashTalk'
 import type { TurnSetup } from '@/lib/turnGames'
 import type { GameMode, PlayerRow, TournamentLink } from '@/lib/useLeague'
@@ -84,7 +96,10 @@ const entranceOf = (player: PlayerRow | null | undefined, rank: number): Entranc
 
 /** Relais annoncé : entrée en piste au premier tour du joueur, « À toi » ensuite. */
 function relayText(player: PlayerRow | undefined, firstTurn: boolean): string {
-  return firstTurn ? `${stageName(player)} entre en piste !` : `À toi, ${stageName(player)} !`
+  if (!firstTurn) return `À toi, ${stageName(player)} !`
+  return isBirthday(player?.birthday, new Date())
+    ? `Joyeux anniversaire, ${stageName(player)} !`
+    : `${stageName(player)} entre en piste !`
 }
 
 /**
@@ -98,6 +113,8 @@ interface Announcement {
   entrance?: Entrance | null
   /** Coup d'envoi : pas de volée à laisser lire avant l'entrée en scène. */
   opening?: boolean
+  /** Un clin d'œil vient de passer : la volée a déjà été lue. */
+  read?: boolean
 }
 
 /** Un joueur qui tire pour la première fois de la partie. */
@@ -138,6 +155,8 @@ interface StoredMatch {
   turn?: { setup: TurnSetup; journal: Dart[] }
   /** Présent quand la partie est une rencontre de tournoi. */
   tournament?: TournamentMatch
+  /** Les clins d'œil déjà joués : chacun ne sort qu'une fois par partie. */
+  eggs?: string[]
 }
 
 /** Une rencontre de tournoi jouée ici : le résultat s'y inscrit à l'enregistrement. */
@@ -165,6 +184,13 @@ interface Moment {
   name: string
   /** Le ralenti tourne sur la cible 3D : un bandeau suffit, l'image fait le reste. */
   replay: boolean
+}
+
+/** Un clin d'œil à l'écran ; `finish` rend la main à la partie. */
+interface Wink {
+  egg: Egg
+  name: string
+  finish: (speech: Promise<void> | null) => void
 }
 
 function loadStoredMatch(): StoredMatch | null {
@@ -196,9 +222,11 @@ export default function TirerPage() {
   const { publish, stop: stopLive } = useLiveMatchPublisher()
 
   // L'annonceur parle ; son coupé, il écrit (toast) pour ne rien perdre.
-  const announce = ({ lead = '', relay = '', entrance = null, opening }: Announcement) => {
+  const announce = ({ relay = '', entrance = null, opening, read, ...rest }: Announcement) => {
+    const mood = opening ? moodOf(new Date()) : null
+    const lead = [mood && MOOD_GREETING[mood], rest.lead].filter(Boolean).join(' ')
     if (entrance) {
-      void bringOn(entrance, lead, relay, opening ? 0 : VOLLEY_READ_MS)
+      void bringOn(entrance, lead, relay, opening || read ? 0 : VOLLEY_READ_MS)
       return
     }
     const full = [lead, relay].filter(Boolean).join(' ')
@@ -223,10 +251,13 @@ export default function TirerPage() {
     await Promise.all([lead ? say(lead) : null, wait(readMs)])
     if (entranceRef.current !== ticket) return
     setEntrance(next)
+    const birthday = isBirthday(next.player.birthday, new Date())
+    if (birthday) void fireConfetti('record')
     await Promise.race([say(relay), wait(CALL_MAX_MS)])
     if (entranceRef.current !== ticket) return
     const signature = signatureOf(next.player)
     if (signature && soundsEnabled()) void playSignature(signature)
+    else if (birthday) birthdayTune()
   }
 
   const [gameMode, setGameMode] = useState<GameMode>('volees')
@@ -240,6 +271,8 @@ export default function TirerPage() {
   const [pendingRematch, setPendingRematch] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [moment, setMoment] = useState<Moment | null>(null)
+  const [wink, setWink] = useState<Wink | null>(null)
+  const [playedEggs, setPlayedEggs] = useState<string[]>([])
   /** Le sacre n'a lieu que pour une partie finie sous nos yeux, pas pour une partie reprise. */
   const [ceremony, setCeremony] = useState<'off' | 'armed' | 'done'>('off')
   const boardRef = useRef<BoardHandle>(null)
@@ -286,6 +319,7 @@ export default function TirerPage() {
         setTurnJournal(stored.turn.journal)
       }
       if (stored.tournament) setTournamentMatch(stored.tournament)
+      setPlayedEggs(stored.eggs ?? [])
       setStarted(true)
       return
     }
@@ -351,6 +385,7 @@ export default function TirerPage() {
         ...(withFletanque ? { fletanque: { opener: fletOpener, journal: fletJournal } } : {}),
         ...(withTurn ? { turn: { setup: turnSetup, journal: turnJournal } } : {}),
         ...(tournamentMatch ? { tournament: tournamentMatch } : {}),
+        eggs: playedEggs,
       } satisfies StoredMatch),
     )
     const thrown = dartsByPlayer.reduce((sum, d) => sum + d.length, 0)
@@ -434,6 +469,7 @@ export default function TirerPage() {
     turnJournal,
     turnGame,
     tournamentMatch,
+    playedEggs,
   ])
 
   // Si un joueur de la session restaurée a été supprimé entre-temps, on repart à zéro.
@@ -515,6 +551,26 @@ export default function TirerPage() {
   const currentDarts = dartsByPlayer[currentPlayerIndex] ?? []
   const currentVolley = currentDarts.slice(currentRound * DARTS_PER_VOLLEY)
   const currentPlayer = players.find((p) => p.id === order[currentPlayerIndex])
+  const activeTurn = powersActive ? (powersReplay?.activeTurn ?? finalPowerTurn) : null
+  // La volée qui vient de s'achever reste lisible quand la main passe.
+  const previousVolley: { player: number; darts: Dart[] } | null = (() => {
+    if (powersActive && powersReplay !== null) {
+      const done = powersReplay.turns.filter(
+        (t) => t !== activeTurn && t.darts.length >= t.size && t.darts.every((d) => d !== null),
+      )
+      const last = done[done.length - 1]
+      return last ? { player: last.player, darts: last.darts as Dart[] } : null
+    }
+    if (globalVolley === 0) return null
+    const index = globalVolley - 1
+    const player = index % order.length
+    const round = Math.floor(index / order.length)
+    const darts = (dartsByPlayer[player] ?? []).slice(
+      round * DARTS_PER_VOLLEY,
+      (round + 1) * DARTS_PER_VOLLEY,
+    )
+    return darts.length > 0 ? { player, darts } : null
+  })()
   // Le finish conseillé au 301, avec les fléchettes qui restent dans la volée.
   const checkout =
     gameMode === '301' && started && !finished
@@ -558,6 +614,8 @@ export default function TirerPage() {
     setSaveError(null)
     setMenePick(null)
     setMoment(null)
+    setWink(null)
+    setPlayedEggs([])
     setCeremony('off')
 
     if (turnGame !== null) {
@@ -694,8 +752,73 @@ export default function TirerPage() {
     call: 'Cent quatre-vingts !',
   })
 
-  function announceVolley(volleyTotal: number, sessionDone: boolean, ownDarts: Dart[] = []) {
-    const commentaire = volleyComment(volleyTotal, punchlines)
+  /**
+   * Une volée s'achève : le clin d'œil qu'elle mérite, s'il y en a un, puis la
+   * suite. `winked` : la réplique du clin d'œil a tenu lieu de commentaire.
+   */
+  async function afterVolley(
+    volley: Dart[],
+    {
+      rank,
+      index,
+      last = false,
+      totals,
+      challenge = false,
+      before,
+      previous,
+    }: {
+      rank: number
+      index: number
+      last?: boolean
+      /** Le score de chacun, volée comprise. */
+      totals: number[]
+      /** Ces scores sont ceux du défi 4 volées. */
+      challenge?: boolean
+      /** Le score du tireur avant sa volée. */
+      before: number
+      previous: Dart[] | null
+    },
+    then: (winked: boolean) => void,
+  ) {
+    const player = players.find((p) => p.id === order[rank])
+    const egg =
+      player && matchId !== null
+        ? eggFor(
+            {
+              volley,
+              player: player.name,
+              matchId,
+              index,
+              last,
+              total: challenge ? totals[rank] : null,
+              previous: previous && order.length > 1 ? sessionTotal(previous) : null,
+              ...standing(totals, rank, before),
+            },
+            new Set(playedEggs),
+          )
+        : null
+    if (!egg || !player) {
+      then(false)
+      return
+    }
+    setPlayedEggs([...playedEggs, egg.id])
+    const speech = await new Promise<Promise<void> | null>((finish) => {
+      setWink({ egg, name: player.name, finish })
+    })
+    setWink(null)
+    const ticket = entranceRef.current
+    if (speech) await Promise.race([speech, wait(CALL_MAX_MS)])
+    // Le joueur suivant a déjà tiré, ou la partie est finie : plus rien à annoncer.
+    if (entranceRef.current === ticket) then(true)
+  }
+
+  function announceVolley(
+    volleyTotal: number,
+    sessionDone: boolean,
+    ownDarts: Dart[] = [],
+    winked = false,
+  ) {
+    const commentaire = winked ? null : volleyComment(volleyTotal, punchlines)
     // Le commentaire s'affiche pendant que l'annonceur le dit ; son coupé,
     // c'est announce qui l'écrit, relais compris.
     if (commentaire && soundsEnabled()) toast(commentaire)
@@ -707,6 +830,7 @@ export default function TirerPage() {
       lead: commentaire ?? '',
       entrance: relais && firstTurn ? entranceOf(nextPlayer, nextIndex) : null,
       relay: sessionDone ? relais : withCheckout(relais, nextIndex, ownDarts),
+      read: winked,
     })
   }
 
@@ -715,17 +839,17 @@ export default function TirerPage() {
   }
 
   /** Volée tout juste complétée par la dernière fléchette du journal, s'il y en a une. */
-  function completedTurnTotal(
+  function completedTurn(
     before: NonNullable<typeof powersReplay>,
     after: NonNullable<typeof powersReplay>,
-  ): number | null {
+  ) {
     const full = (t: (typeof after.turns)[number]) =>
       t.darts.length >= t.size && t.darts.every((d) => d !== null)
     for (let i = 0; i < after.turns.length; i++) {
       if (full(after.turns[i]) && (before.turns[i] === undefined || !full(before.turns[i]))) {
         const turn = after.turns[i]
         const volleyIndex = after.turns.slice(0, i).filter((t) => t.player === turn.player).length
-        return after.effectiveVolleyTotals[turn.player][volleyIndex]
+        return { turn, total: after.effectiveVolleyTotals[turn.player][volleyIndex] }
       }
     }
     return null
@@ -739,18 +863,37 @@ export default function TirerPage() {
     setJournal(nextJournal)
     setCeremony('armed')
 
-    const volleyTotal = completedTurnTotal(powersReplay, after)
-    if (volleyTotal === null) return
+    const completed = completedTurn(powersReplay, after)
+    if (completed === null) return
+    const { turn, total: volleyTotal } = completed
     if (volleyTotal === PERFECT_VOLLEY && currentPlayer) {
       void celebrate(dart, perfect(currentPlayer)).then(() => relayPowers(volleyTotal, after))
-    } else relayPowers(volleyTotal, after)
+      return
+    }
+    void afterVolley(
+      turn.darts as Dart[],
+      {
+        rank: turn.player,
+        index: turn.round,
+        last: turn.round === VOLLEYS_PER_SESSION - 1,
+        totals: after.totals,
+        challenge: true,
+        before: after.totals[turn.player] - volleyTotal,
+        previous: previousVolley?.darts ?? null,
+      },
+      (winked) => relayPowers(volleyTotal, after, winked),
+    )
   }
 
   /** Commente la volée qui s'achève et appelle le joueur suivant (avec pouvoirs). */
-  function relayPowers(volleyTotal: number, after: NonNullable<typeof powersReplay>) {
+  function relayPowers(
+    volleyTotal: number,
+    after: NonNullable<typeof powersReplay>,
+    winked = false,
+  ) {
     // Partie finie : la parole est au sacre.
     if (after.finished) return
-    const commentaire = volleyComment(volleyTotal, punchlines)
+    const commentaire = winked ? null : volleyComment(volleyTotal, punchlines)
     if (commentaire && soundsEnabled()) toast(commentaire)
     const nextPlayer =
       after.current !== null ? players.find((p) => p.id === order[after.current!.player]) : null
@@ -761,6 +904,7 @@ export default function TirerPage() {
       lead: commentaire ?? '',
       entrance: relais && firstTurn ? entranceOf(nextPlayer, after.current!.player) : null,
       relay: relais,
+      read: winked,
     })
   }
 
@@ -810,17 +954,36 @@ export default function TirerPage() {
     if (turnGame === null || turnSetup === null || turnReplay === null || turnReplay.finished)
       return
     hitFeedback(dart)
-    const next = [...turnJournal, dart]
-    const after = TURN_GAMES[turnGame].replay(order.length, turnSetup, next)
-    setTurnJournal(next)
+    const thrown = [...turnJournal, dart]
+    const after = TURN_GAMES[turnGame].replay(order.length, turnSetup, thrown)
+    setTurnJournal(thrown)
     setCeremony('armed')
     const thrower = turnReplay.current ?? 0
+    const game = TURN_GAMES[turnGame]
+    const start = game.replay(
+      order.length,
+      turnSetup,
+      turnJournal.slice(0, turnJournal.length - turnReplay.volley.length),
+    )
+    const wrapUp = (then: (winked: boolean) => void) =>
+      void afterVolley(
+        [...turnReplay.volley, dart],
+        {
+          rank: thrower,
+          index: turnReplay.round,
+          totals: order.map((_, i) => game.total(after.state, i)),
+          before: game.total(start.state, thrower),
+          previous: turnReplay.lastVolley?.darts ?? null,
+        },
+        then,
+      )
     if (after.finished) {
       const name = players.find((p) => p.id === order[thrower])?.name ?? '?'
       // Un Shanghai termine la partie sur-le-champ : il mérite son ralenti.
       if (turnGame === 'shanghai' && (after.state as ShanghaiState).shanghai !== null)
         void celebrate(dart, { title: 'Shanghai !', name, call: 'Shanghai !' }, true)
-      return // la parole est au sacre
+      else wrapUp(() => {}) // la parole est au sacre
+      return
     }
     const nameAt = (i: number) => stageName(players.find((p) => p.id === order[i]))
     const lead = after.lastNote
@@ -831,25 +994,25 @@ export default function TirerPage() {
             after.lastNote.target !== undefined ? nameAt(after.lastNote.target) : '',
           )
       : ''
-    if (!after.volleyClosed || after.current === null || order.length < 2) {
-      if (lead) announce({ lead })
+    const next = after.current
+    if (!after.volleyClosed || next === null || order.length < 2) {
+      if (after.volleyClosed) wrapUp(() => lead && announce({ lead }))
+      else if (lead) announce({ lead })
       return
     }
-    const nextPlayer = players.find((p) => p.id === order[after.current!])
-    const firstTurn = after.dartsByPlayer[after.current].length === 0
+    const nextPlayer = players.find((p) => p.id === order[next])
+    const firstTurn = after.dartsByPlayer[next].length === 0
+    const entrance = firstTurn ? entranceOf(nextPlayer, next) : null
     const relay = relayText(nextPlayer, firstTurn)
     // Shanghai : chaque nouvelle manche annonce son numéro tiré au sort.
     if (turnGame === 'shanghai' && after.round > turnReplay.round) {
       const target = (after.state as ShanghaiState).targets[after.round]
       const manche = `Manche ${after.round + 1} : on vise le ${target} !`
-      announce({
-        lead: lead ? `${lead} ${manche}` : manche,
-        entrance: firstTurn ? entranceOf(nextPlayer, after.current) : null,
-        relay,
-      })
+      const both = lead ? `${lead} ${manche}` : manche
+      wrapUp((read) => announce({ lead: both, entrance, relay, read }))
       return
     }
-    announce({ lead, entrance: firstTurn ? entranceOf(nextPlayer, after.current) : null, relay })
+    wrapUp((read) => announce({ lead, entrance, relay, read }))
   }
 
   function throwDart(dart: Dart) {
@@ -895,10 +1058,22 @@ export default function TirerPage() {
       setPlayerDarts(currentPlayerIndex, own)
       if (own.length % DARTS_PER_VOLLEY === 0) {
         const volleyTotal = sessionTotal(own.slice(-DARTS_PER_VOLLEY))
-        const next = () => announceVolley(volleyTotal, false, own)
+        const next = (winked = false) => announceVolley(volleyTotal, false, own, winked)
         if (volleyTotal === PERFECT_VOLLEY && currentPlayer) {
-          void celebrate(dart, perfect(currentPlayer)).then(next)
-        } else next()
+          void celebrate(dart, perfect(currentPlayer)).then(() => next())
+        } else {
+          void afterVolley(
+            own.slice(-DARTS_PER_VOLLEY),
+            {
+              rank: currentPlayerIndex,
+              index: currentRound,
+              totals: replays.map((r, i) => (i === currentPlayerIndex ? result.scored : r.scored)),
+              before: result.scored - volleyTotal,
+              previous: previousVolley?.darts ?? null,
+            },
+            next,
+          )
+        }
       }
       return
     }
@@ -913,17 +1088,32 @@ export default function TirerPage() {
       const record =
         own.length === DARTS_PER_SESSION && best !== undefined && sessionTotal(own) > best
       // Fin de partie : la parole est au sacre, sauf seul, où personne ne gagne.
-      const next = () => {
-        if (!over) announceVolley(volleyTotal, false)
+      const next = (winked = false) => {
+        if (!over) announceVolley(volleyTotal, false, [], winked)
+        else if (order.length === 1 && !winked) announceVolley(volleyTotal, true)
       }
       if (volleyTotal === PERFECT_VOLLEY && currentPlayer) {
-        void celebrate(dart, perfect(currentPlayer)).then(next)
+        void celebrate(dart, perfect(currentPlayer)).then(() => over || next())
       } else if (record && currentPlayer) {
         const call = `Nouveau record pour ${stageName(currentPlayer)} !`
         const title = `Record : ${sessionTotal(own)}`
-        void celebrate(dart, { title, name: currentPlayer.name, call }).then(next)
-      } else if (over && order.length === 1) announceVolley(volleyTotal, true)
-      else next()
+        void celebrate(dart, { title, name: currentPlayer.name, call }).then(() => over || next())
+      } else {
+        const before = sessionTotal(currentDarts) - sessionTotal(currentVolley)
+        void afterVolley(
+          volleyAfterThrow,
+          {
+            rank: currentPlayerIndex,
+            index: currentRound,
+            last: currentRound === VOLLEYS_PER_SESSION - 1,
+            totals: dartsByPlayer.map((d, i) => sessionTotal(i === currentPlayerIndex ? own : d)),
+            challenge: true,
+            before,
+            previous: previousVolley?.darts ?? null,
+          },
+          next,
+        )
+      }
     }
     setPlayerDarts(currentPlayerIndex, [...currentDarts, dart])
   }
@@ -988,6 +1178,7 @@ export default function TirerPage() {
     setTournamentMatch(null)
     dropEntrance()
     setMoment(null)
+    setWink(null)
     setCeremony('off')
   }
 
@@ -1124,6 +1315,7 @@ export default function TirerPage() {
       rank={entrance.rank}
       game={powersActive ? 'Pouvoirs' : gameLabel(gameMode)}
       figures={playerFigures(stats, entrance.player.id)}
+      birthday={isBirthday(entrance.player.birthday, new Date())}
       board={boardRef}
       onDone={() => setEntrance(null)}
       onSkip={() => {
@@ -1152,6 +1344,20 @@ export default function TirerPage() {
         <span className="flash180__name">{moment.name}</span>
       </div>
     ))
+
+  const clinDoeil = wink !== null && (
+    <EggCard
+      key={wink.egg.id}
+      egg={wink.egg}
+      name={wink.name}
+      board={boardRef}
+      onDone={wink.finish}
+      onSkip={() => {
+        hush()
+        wink.finish(null)
+      }}
+    />
+  )
 
   // Rencontre de tournoi : joueurs et jeu sont imposés, on ne fait que lancer.
   if (!started && tournamentMatch !== null) {
@@ -1428,8 +1634,9 @@ export default function TirerPage() {
   const recap = finished ? buildRecap() : []
   const verdict = verdictOf(recap)
   // Tant que la fête dure, l'écran de partie reste en place derrière elle.
-  const celebrating = ceremony === 'armed' && (moment !== null || verdict !== null)
-  const sacre = finished && celebrating && moment === null && verdict !== null && (
+  const applauding = moment !== null || wink !== null
+  const celebrating = ceremony === 'armed' && (applauding || verdict !== null)
+  const sacre = finished && celebrating && !applauding && verdict !== null && (
     <Sacre
       verdict={verdict}
       game={powersActive ? 'Pouvoirs' : gameLabel(gameMode)}
@@ -1536,6 +1743,7 @@ export default function TirerPage() {
           board={boardRef}
         />
         {momentOverlay}
+        {clinDoeil}
         {sacre}
         {entree}
       </>
@@ -1646,26 +1854,6 @@ export default function TirerPage() {
     )
   }
 
-  const activeTurn = powersActive ? (powersReplay?.activeTurn ?? finalPowerTurn) : null
-  // La volée qui vient de s'achever reste lisible quand la main passe.
-  const previousVolley: { player: number; darts: Dart[] } | null = (() => {
-    if (powersActive && powersReplay !== null) {
-      const done = powersReplay.turns.filter(
-        (t) => t !== activeTurn && t.darts.length >= t.size && t.darts.every((d) => d !== null),
-      )
-      const last = done[done.length - 1]
-      return last ? { player: last.player, darts: last.darts as Dart[] } : null
-    }
-    if (globalVolley === 0) return null
-    const index = globalVolley - 1
-    const player = index % order.length
-    const round = Math.floor(index / order.length)
-    const darts = (dartsByPlayer[player] ?? []).slice(
-      round * DARTS_PER_VOLLEY,
-      (round + 1) * DARTS_PER_VOLLEY,
-    )
-    return darts.length > 0 ? { player, darts } : null
-  })()
   const slotCount = activeTurn ? activeTurn.size : DARTS_PER_VOLLEY
   const pendingSlot = powersActive ? (powersReplay?.pendingSlot ?? null) : null
 
@@ -1935,6 +2123,7 @@ export default function TirerPage() {
         />
       </div>
       {momentOverlay}
+      {clinDoeil}
       {sacre}
       {entree}
     </>

@@ -2,8 +2,11 @@
 
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ceremony, Stage } from '@/lib/board3d/stage'
+import { moodOf } from '@/lib/calendar'
+import type { Prank } from '@/lib/eggs'
 import { playerColor } from '@/lib/playerColors'
 import { type Impact, impactOf } from '@/lib/realBoard'
+import { isRetro, subscribeRetro } from '@/lib/retro'
 import { type Dart, dartLabel, dartValue } from '@/lib/scoring'
 import { thock } from '@/lib/sound'
 
@@ -24,6 +27,8 @@ export interface BoardHandle {
   replay: (onImpact: () => void) => Promise<void> | null
   cut: () => void
   ceremony: (kind: Ceremony | null, color?: string) => void
+  /** Le plateau fait des siennes, volée en place, jusqu'à `prank(null)`. */
+  prank: (kind: Prank | 'fixe' | null) => void
 }
 
 interface Board3DProps {
@@ -60,6 +65,8 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
     onImpact: () => void
     running: boolean
   }>(null)
+  /** Un clin d'œil retient la volée achevée sur la cible jusqu'à sa fin. */
+  const holdRef = useRef<{ over: Promise<void>; release: () => void }>(null)
 
   useImperativeHandle(
     ref,
@@ -83,6 +90,15 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
       },
       cut: () => stageRef.current?.cutReplay(),
       ceremony: (kind, color = '') => stageRef.current?.ceremony(kind, color),
+      prank: (kind) => {
+        holdRef.current?.release()
+        holdRef.current = null
+        if (kind !== null) {
+          const { promise, resolve } = Promise.withResolvers<void>()
+          holdRef.current = { over: promise, release: resolve }
+        }
+        stageRef.current?.prank(kind === 'fixe' ? null : kind)
+      },
     }),
     [lit],
   )
@@ -110,6 +126,7 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
         container,
         region,
         adaptive: true,
+        mood: moodOf(new Date()),
         onAim: (dart, x, y) => {
           const label = aimRef.current
           if (!label) return
@@ -133,6 +150,7 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
         },
         onLost: () => handlers.current.onFail(),
       })
+      stage.setRetro(isRetro())
       stageRef.current = stage
       setReady(true)
       lit.resolve()
@@ -146,9 +164,12 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
       stage?.dispose()
       stageRef.current = null
       playbackRef.current?.finish()
+      holdRef.current?.release()
       setReady(false)
     }
   }, [lit])
+
+  useEffect(() => subscribeRetro(() => stageRef.current?.setRetro(isRetro())), [])
 
   // La cible suit la partie. Comparer le contenu, pas les tableaux : ils sont
   // reconstruits à chaque rendu, et la volée achevée se replanterait.
@@ -185,6 +206,7 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
     let cancelled = false
     const timer = setTimeout(async () => {
       await playbackRef.current?.over
+      await holdRef.current?.over
       if (cancelled) return
       stage.show([], color)
       stage.handOver(color)
