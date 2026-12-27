@@ -13,6 +13,8 @@ import { MM } from './units'
 export const LEVELS = ['complet', 'allégé', 'minimal'] as const
 export type Level = (typeof LEVELS)[number]
 
+export type Ceremony = 'sacre' | 'pique'
+
 export interface BenchLine {
   level: Level
   /** Saisie : la loupe balaie la cible pendant que trois fléchettes se plantent. */
@@ -51,8 +53,15 @@ export interface Stage {
   show: (impacts: Impact[], color: string, instant?: boolean) => void
   /** La main passe : la caméra se décale puis revient de face, le plateau s'éclaire. */
   handOver: (color: string) => void
-  /** Rejoue la dernière fléchette plantée, façon réalisation TV. */
-  replay: () => void
+  /** Rejoue la dernière fléchette plantée, façon réalisation TV. Faux si rien à rejouer. */
+  replay: () => boolean
+  /** Rend l'image à la partie avant la fin du ralenti. */
+  cutReplay: () => void
+  /**
+   * La fin de partie : « sacre » tourne autour de la cible dans la couleur du
+   * vainqueur, « pique » cadre une fléchette du dernier qui se décroche.
+   */
+  ceremony: (kind: Ceremony | null, color: string) => void
   bench: (onLevel: (level: Level) => void) => Promise<BenchLine[] | null>
   dispose: () => void
 }
@@ -80,6 +89,12 @@ const HANDOVER_S = 1.2
 const WOBBLE_S = 0.7
 /** Au-delà de la cible, le curseur redevient une flèche ordinaire. */
 const LENS_REACH = 2.45
+
+/** Durée du mouvement de caméra du sacre, et intervalle entre deux ondes de lumière. */
+const CROWN_S = 9
+const CROWN_PULSE_S = 0.8
+/** La fléchette du dernier : plantée sous le double 3, elle tient, glisse, puis tombe. */
+const SLIP = { spot: { sector: 0, mult: 1, x: 4, y: -186 } as Impact, holds: 1.5, slides: 0.6 }
 
 const REPLAY = { throwAt: 0.45, flight: 1.5, cut: 2.75, end: 4.5 }
 
@@ -363,15 +378,24 @@ export function createStage(options: StageOptions): Stage {
 
   /* ---------- Réalisation ---------- */
 
+  /** De quel côté filmer : là où les fléchettes déjà plantées ne masquent pas la dernière. */
+  function replaySide(last: PlantedDart): 1 | -1 {
+    const others = darts.filter((dart) => dart !== last)
+    if (others.length === 0) return last.impact.x >= 0 ? -1 : 1
+    const middle = others.reduce((sum, { impact }) => sum + impact.x, 0) / others.length
+    return last.impact.x >= middle ? 1 : -1
+  }
+
   function startReplay() {
     const last = darts.at(-1)
-    if (!last || calm || replayStart !== null) return
+    if (!last || calm || replayStart !== null) return false
     replayStart = now
     last.start = now + REPLAY.throwAt
     last.duration = REPLAY.flight
     last.landed = false
     decor.cheerUntil(now + REPLAY.end + 1)
     if (!benching) options.onReplay?.(true)
+    return true
   }
 
   function endReplay() {
@@ -389,6 +413,49 @@ export function createStage(options: StageOptions): Stage {
     if (!benching) options.onReplay?.(false)
   }
 
+  let finale: { kind: Ceremony; color: string; start: number; pulsed: number } | null = null
+  let slipping: PlantedDart | null = null
+
+  function ceremony(kind: Ceremony | null, color: string) {
+    endReplay()
+    if (slipping) remove(slipping)
+    slipping = null
+    finale = kind && { kind, color, start: now, pulsed: Number.NEGATIVE_INFINITY }
+    if (kind !== 'pique') return
+    decor.cheerUntil(now)
+    const model = kit.build(color, DART_LAYER, LENS_LAYER)
+    model.mark.visible = false
+    scene.add(model.pivot, model.mark)
+    slipping = { model, impact: SLIP.spot, start: now, duration: 0, landed: true }
+    // Les fléchettes de la partie laissent la cible au dernier.
+    for (const dart of darts) retire(dart)
+    darts = []
+  }
+
+  /** Ondes de lumière du sacre, chute de la fléchette pour la pique. */
+  function moveCeremony() {
+    if (!finale) return
+    if (finale.kind === 'sacre') {
+      decor.cheerUntil(now + 1)
+      if (!calm && now - finale.pulsed > CROWN_PULSE_S) {
+        finale.pulsed = now
+        decor.pulse(finale.color, 0.95, now)
+      }
+      return
+    }
+    if (!slipping) return
+    const { pivot } = slipping.model
+    const x = SLIP.spot.x * MM
+    const y = SLIP.spot.y * MM
+    const age = calm ? 0 : now - slipping.start - SLIP.holds
+    const slide = THREE.MathUtils.clamp(age / SLIP.slides, 0, 1)
+    const fall = Math.max(0, age - SLIP.slides)
+    pivot.position.set(x, y - fall * fall * 6, slide * 0.12 + fall * 0.5)
+    // L'empennage pique du nez avant que la pointe ne lâche.
+    pivot.rotation.set(-TILT + slide * slide * 0.9 + fall * 3, 0, 1.4)
+    if (age < SLIP.slides + 1.5) renderer.shadowMap.needsUpdate = true
+  }
+
   let handOverStart: number | null = null
   const from = new THREE.Vector3()
   const to = new THREE.Vector3()
@@ -402,7 +469,7 @@ export function createStage(options: StageOptions): Stage {
       const t = now - replayStart
       const x = last.impact.x * MM
       const y = last.impact.y * MM
-      const side = x >= 0 ? -1 : 1
+      const side = replaySide(last)
       if (t >= REPLAY.end) endReplay()
       else if (t < REPLAY.cut) {
         // Plan serré de côté, qui se rapproche pendant le vol.
@@ -419,6 +486,17 @@ export function createStage(options: StageOptions): Stage {
         camera.position.lerpVectors(from, facePosition, k)
         framing = k
       }
+    } else if (finale?.kind === 'sacre') {
+      const k = calm ? 0.5 : THREE.MathUtils.smoothstep(now - finale.start, -1, CROWN_S)
+      camera.position.set(
+        THREE.MathUtils.lerp(-5.5, 3.5, k),
+        THREE.MathUtils.lerp(-2.2, 0.4, k),
+        facePosition.z * THREE.MathUtils.lerp(0.98, 0.86, k),
+      )
+    } else if (finale?.kind === 'pique') {
+      framing = 0
+      camera.position.set(1.5, -2.5, 4.4)
+      lookAt.set(-0.35, -1.85, 0)
     } else if (handOverStart !== null) {
       const t = (now - handOverStart) / HANDOVER_S
       if (t >= 1) handOverStart = null
@@ -445,7 +523,7 @@ export function createStage(options: StageOptions): Stage {
         y: focus.y + Math.sin(t * 3.1) * reach,
       }
     }
-    const point = cursor && replayStart === null ? onBoard(cursor.x, cursor.y) : null
+    const point = cursor && replayStart === null && !finale ? onBoard(cursor.x, cursor.y) : null
     const lensOn = point !== null && Math.hypot(point.x, point.y) < LENS_REACH
     const dart = lensOn && cursor ? impactAt(cursor.x, cursor.y) : null
     face.highlight(dart)
@@ -489,6 +567,7 @@ export function createStage(options: StageOptions): Stage {
     moveCamera()
     for (const entry of darts) moveDart(entry)
     moveLeaving()
+    moveCeremony()
     decor.update(now)
     const lensAt = aim()
 
@@ -503,7 +582,7 @@ export function createStage(options: StageOptions): Stage {
   })
 
   function clear() {
-    endReplay()
+    ceremony(null, '')
     for (const dart of darts) remove(dart)
     for (const { dart } of leaving) remove(dart)
     darts = []
@@ -573,6 +652,8 @@ export function createStage(options: StageOptions): Stage {
       decor.pulse(color, 0.55, now)
     },
     replay: startReplay,
+    cutReplay: endReplay,
+    ceremony,
     bench,
     dispose: () => {
       disposed = true

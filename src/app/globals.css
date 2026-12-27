@@ -4590,6 +4590,259 @@ html:has(.attente) {
   }
 }
 
+/* ---------- Grands moments : ralenti, sacre, pique ----------
+   Le plateau 3D fait l'image ; ces incrustations la commentent. Sans 3D
+   (.sacre--flat), le sacre apporte son propre fond. */
+
+.replay,
+.sacre {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+}
+
+/* Un clic n'importe où passe la suite : le bouton s'étend à tout l'écran. */
+.moment-skip {
+  position: absolute;
+  right: clamp(16px, 2.6vw, 48px);
+  bottom: clamp(16px, 2.6vw, 48px);
+  padding: 10px 16px;
+  background: rgba(11, 18, 48, 0.82);
+  color: var(--text);
+  font-size: var(--fs-footnote);
+}
+
+.moment-skip::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+}
+
+.replay__card {
+  position: absolute;
+  left: clamp(16px, 2.6vw, 48px);
+  bottom: clamp(72px, 9vh, 120px);
+  display: grid;
+  justify-items: start;
+  animation: lower-third-in 520ms cubic-bezier(0.16, 1, 0.3, 1) 500ms both;
+}
+
+.replay__tag {
+  padding: 4px 12px 2px;
+  background: var(--red-deep);
+  color: #fff;
+  font-weight: 600;
+  font-size: var(--fs-footnote);
+}
+
+.replay__title {
+  padding: 6px calc(var(--bevel) * 2 + 18px) 0 18px;
+  background: var(--gold);
+  color: var(--bg);
+  font-family: var(--font-display-stack);
+  font-weight: 800;
+  font-size: clamp(64px, 9vw, 150px);
+  line-height: 0.95;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--bevel) * 1.6) 100%, 0 100%);
+}
+
+.replay__name {
+  padding: 8px 32px 6px 18px;
+  background: var(--raised);
+  font-family: var(--font-display-stack);
+  font-weight: 700;
+  font-size: var(--fs-headline);
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+@keyframes lower-third-in {
+  from {
+    opacity: 0;
+    transform: translateX(-60px);
+  }
+}
+
+/* Le bas de l'image s'assombrit sous le nom, dans la teinte du vainqueur. */
+.sacre--sacre,
+.sacre--pique {
+  background: linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--winner) 16%, #060a1c) 0,
+    rgba(6, 10, 28, 0.72) 26%,
+    transparent 58%
+  );
+}
+
+.sacre--flat {
+  background: #060a1c;
+}
+
+/* Le mur de lames du plateau, en aplat, dans la couleur du vainqueur. */
+.sacre--flat::before {
+  --blade: clamp(44px, 5vw, 92px);
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    102deg,
+    var(--winner) 0 var(--blade),
+    transparent var(--blade) calc(var(--blade) * 1.3),
+    color-mix(in srgb, var(--winner) 45%, transparent) calc(var(--blade) * 1.3)
+      calc(var(--blade) * 2.3),
+    transparent calc(var(--blade) * 2.3) calc(var(--blade) * 2.6)
+  );
+  mask-image: linear-gradient(200deg, #000 0, transparent 68%);
+}
+
+.sacre--flat.sacre--pique::before {
+  opacity: 0.22;
+}
+
+.sacre__card {
+  position: absolute;
+  left: clamp(16px, 4vw, 80px);
+  right: clamp(16px, 4vw, 80px);
+  bottom: clamp(84px, 11vh, 140px);
+  display: grid;
+  justify-items: start;
+}
+
+.sacre__title {
+  font-family: var(--font-display-stack);
+  font-weight: 700;
+  font-size: clamp(24px, 3.4vw, 56px);
+  line-height: 1.1;
+  padding: 0.16em 0.7em 0.06em 0.4em;
+  background: #0b1230;
+  text-transform: uppercase;
+}
+
+.sacre__title span {
+  margin-left: 0.5em;
+  color: var(--text-dim);
+}
+
+/* Le nom remplit la largeur, quelle que soit sa longueur. */
+.sacre__name {
+  --slant: 0.16em;
+  padding: 0.15em calc(var(--slant) + 0.2em) 0.02em 0.14em;
+  background: var(--winner);
+  color: var(--bg);
+  font-family: var(--font-display-stack);
+  font-weight: 800;
+  font-size: min(34vh, 24vw, calc(168vw / var(--letters)));
+  line-height: 0.92;
+  text-transform: uppercase;
+  white-space: nowrap;
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+}
+
+.sacre__score {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin-top: var(--sp-3);
+  font-family: var(--font-display-stack);
+  font-weight: 700;
+  font-size: clamp(28px, 4vw, 68px);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sacre__score em {
+  padding: 4px 14px 2px;
+  background: var(--gold);
+  color: var(--bg);
+  font-style: normal;
+  font-size: 0.6em;
+}
+
+.sacre__pique {
+  max-width: 24ch;
+  margin-top: var(--sp-3);
+  font-size: clamp(22px, 2.8vw, 46px);
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.sacre--pique .sacre__name {
+  font-size: min(18vh, 13vw, calc(110vw / var(--letters)));
+}
+
+/* Les lames du plateau balaient l'écran et découvrent le vainqueur. */
+.sacre__blades {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sacre__blades span {
+  position: absolute;
+  inset-block: -2%;
+  left: calc(var(--i) * 20% - 14%);
+  width: 26%;
+  background: color-mix(in srgb, var(--winner) calc(100% - var(--i) * 7%), var(--bg));
+  transform: skewX(-12deg) scaleX(0);
+  animation: blade-wipe 900ms cubic-bezier(0.76, 0, 0.24, 1) calc(var(--i) * 26ms) both;
+}
+
+@keyframes blade-wipe {
+  0% {
+    transform: skewX(-12deg) scaleX(0);
+    transform-origin: left;
+  }
+  42%,
+  50% {
+    transform: skewX(-12deg) scaleX(1);
+    transform-origin: left;
+  }
+  50.01% {
+    transform-origin: right;
+  }
+  100% {
+    transform: skewX(-12deg) scaleX(0);
+    transform-origin: right;
+  }
+}
+
+.sacre--sacre .sacre__card > * {
+  animation: lower-third-in 620ms cubic-bezier(0.16, 1, 0.3, 1) 560ms both;
+}
+
+.sacre--sacre .sacre__card > .sacre__name {
+  animation-delay: 620ms;
+}
+
+.sacre--sacre .sacre__card > .sacre__score {
+  animation-delay: 760ms;
+}
+
+.sacre--pique .sacre__pique {
+  animation: lower-third-in 420ms cubic-bezier(0.16, 1, 0.3, 1) 900ms both;
+}
+
+/* Le tableau de scores laisse toute l'image au ralenti, et disparaît sous les
+   lames du sacre. */
+body:has(.replay, .sacre--sacre, .sacre--pique)
+  :is(.scorer > :not(.dart-input), .dart-extras, .dart-pad) {
+  visibility: hidden;
+}
+
+body:has(.replay, .sacre--sacre, .sacre--pique) .board3d__scene::after {
+  opacity: 0;
+}
+
+body:has(.sacre--sacre) :is(.scorer > :not(.dart-input), .dart-extras, .dart-pad) {
+  transition: visibility 0s 380ms;
+}
+
+body:has(.sacre--sacre) .board3d__scene::after {
+  transition: opacity 0s 380ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

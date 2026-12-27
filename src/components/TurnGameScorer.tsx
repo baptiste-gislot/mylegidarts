@@ -1,10 +1,12 @@
 'use client'
 
+import type { Ref } from 'react'
 import { TURN_GAMES, type TurnGameId } from '@/lib/gameCatalog'
 import { CRICKET_ROUNDS, CRICKET_TARGETS, type CricketState } from '@/lib/games/cricket'
 import { SHANGHAI_ROUNDS, type ShanghaiState } from '@/lib/games/shanghai'
 import { DARTS_PER_VOLLEY, type Dart, dartLabel, dartValue } from '@/lib/scoring'
 import type { TurnReplay } from '@/lib/turnGames'
+import type { BoardHandle } from './Board3D'
 import { DartInput } from './DartInput'
 import { LastVolley } from './LastVolley'
 import { RollingNumber } from './RollingNumber'
@@ -18,6 +20,7 @@ interface TurnGameScorerProps {
   onUndo: () => void
   undoDisabled: boolean
   onAbandon: () => void
+  board?: Ref<BoardHandle>
 }
 
 /** Marques du Cricket : une barre, une croix, une croix cerclée (fermé). */
@@ -25,10 +28,12 @@ const MARK_GLYPHS = ['', '/', '✕', 'ⓧ']
 
 function roundLabel(game: TurnGameId, round: number, state: unknown): string {
   if (game === 'shanghai') {
-    const target = (state as ShanghaiState).targets[round]
-    return `Manche ${round + 1} sur ${SHANGHAI_ROUNDS} · on vise le ${target}`
+    const last = Math.min(round, SHANGHAI_ROUNDS - 1)
+    const target = (state as ShanghaiState).targets[last]
+    return `Manche ${last + 1} sur ${SHANGHAI_ROUNDS} · on vise le ${target}`
   }
-  if (game === 'cricket') return `Volée ${round + 1} sur ${CRICKET_ROUNDS}`
+  if (game === 'cricket')
+    return `Volée ${Math.min(round + 1, CRICKET_ROUNDS)} sur ${CRICKET_ROUNDS}`
   return `Tour ${round + 1}`
 }
 
@@ -41,9 +46,13 @@ export function TurnGameScorer({
   onUndo,
   undoDisabled,
   onAbandon,
+  board,
 }: TurnGameScorerProps) {
   const entry = TURN_GAMES[game]
-  const current = replay.current ?? 0
+  // Partie finie, la volée gagnante reste à l'écran le temps des célébrations.
+  const final = replay.finished ? replay.lastVolley : null
+  const current = replay.current ?? final?.player ?? 0
+  const volley = final?.darts ?? replay.volley
   const view = entry.view(replay.state, current)
 
   return (
@@ -68,7 +77,7 @@ export function TurnGameScorer({
 
       <div className="scorer__slots">
         {Array.from({ length: DARTS_PER_VOLLEY }, (_, i) => {
-          const dart = replay.volley[i]
+          const dart = volley[i]
           return (
             <div key={i} className={dart ? 'slot slot--filled' : 'slot'}>
               <span className="slot__index">{i + 1}</span>
@@ -83,7 +92,7 @@ export function TurnGameScorer({
         })}
       </div>
 
-      {replay.lastVolley && names.length > 1 && (
+      {!final && replay.lastVolley && names.length > 1 && (
         <LastVolley
           name={names[replay.lastVolley.player]}
           darts={replay.lastVolley.darts}
@@ -127,8 +136,9 @@ export function TurnGameScorer({
       )}
 
       <DartInput
-        volley={[0, 1, 2].map((i) => replay.volley[i] ?? null)}
-        lastVolley={replay.lastVolley}
+        board={board}
+        volley={[0, 1, 2].map((i) => volley[i] ?? null)}
+        lastVolley={final ? null : replay.lastVolley}
         thrower={current}
         onThrow={onThrow}
         onUndo={onUndo}

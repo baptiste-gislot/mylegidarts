@@ -3,10 +3,12 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import type { BoardHandle } from '@/components/Board3D'
 import { DartInput, preloadBoard } from '@/components/DartInput'
 import { useDialog } from '@/components/Dialog'
 import { LastVolley } from '@/components/LastVolley'
 import { RollingNumber } from '@/components/RollingNumber'
+import { Sacre } from '@/components/Sacre'
 import { SetupNotice } from '@/components/SetupNotice'
 import { SoundToggle } from '@/components/SoundToggle'
 import { useToast } from '@/components/Toaster'
@@ -59,10 +61,11 @@ import {
   VOLLEYS_PER_SESSION,
 } from '@/lib/scoring'
 import { signatureUrl } from '@/lib/signatures'
-import { fanfare, playSignature, say, soundsEnabled, thock } from '@/lib/sound'
-import { volleyComment } from '@/lib/trashTalk'
+import { crowd, fanfare, playSignature, say, soundsEnabled, thock } from '@/lib/sound'
+import { flopLine, volleyComment } from '@/lib/trashTalk'
 import type { TurnSetup } from '@/lib/turnGames'
 import type { GameMode, PlayerRow, TournamentLink } from '@/lib/useLeague'
+import { type RecapLine, type Verdict, verdictOf } from '@/lib/verdict'
 
 /** Nom d'annonce : le surnom s'il existe, sinon le prénom. */
 function stageName(player: PlayerRow | undefined): string {
@@ -137,22 +140,12 @@ function tournamentFromUrl(): { link: TournamentMatch; mode: GameMode; order: st
   return { link: { id, slot, label: params.get('titre') ?? 'Rencontre' }, mode, order: [a, b] }
 }
 
-/** Une ligne du récapitulatif de fin : un joueur, ou une équipe en flétanque. */
-interface RecapLine {
-  playerId: string
-  name: string
-  total: number
-  won: boolean
-  record: boolean
-  sub: string | null
-}
-
-interface Flash {
+/** Un coup d'éclat en cours de célébration. */
+interface Moment {
   title: string
   name: string
-  kind: 'perfect' | 'win'
-  /** Thème musical du vainqueur, rejoué avant l'annonce (301). */
-  signature?: string | null
+  /** Le ralenti tourne sur la cible 3D : un bandeau suffit, l'image fait le reste. */
+  replay: boolean
 }
 
 function loadStoredMatch(): StoredMatch | null {
@@ -215,7 +208,10 @@ export default function TirerPage() {
   /** Le bouton qui a lancé l'enregistrement en cours, pour afficher son libellé d'attente. */
   const [pendingRematch, setPendingRematch] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  const [flash, setFlash] = useState<Flash | null>(null)
+  const [moment, setMoment] = useState<Moment | null>(null)
+  /** Le sacre n'a lieu que pour une partie finie sous nos yeux, pas pour une partie reprise. */
+  const [ceremony, setCeremony] = useState<'off' | 'armed' | 'done'>('off')
+  const boardRef = useRef<BoardHandle>(null)
   // Pouvoirs : opt-in au lancement, journal unique (fléchettes + activations).
   const [powersEnabled, setPowersEnabled] = useState(false)
   const [assignments, setAssignments] = useState<PowerId[] | null>(null)
@@ -233,29 +229,6 @@ export default function TirerPage() {
   const [turnSetup, setTurnSetup] = useState<TurnSetup | null>(null)
   const [turnJournal, setTurnJournal] = useState<Dart[]>([])
   const [tournamentMatch, setTournamentMatch] = useState<TournamentMatch | null>(null)
-
-  useEffect(() => {
-    if (flash === null) return
-    if (flash.kind === 'perfect') {
-      void fireConfetti('perfect')
-      fanfare('perfect')
-      void say('Cent quatre-vingts !')
-      vibrate([60, 60, 60, 60, 120])
-    } else {
-      void fireConfetti('record')
-      fanfare('record')
-      vibrate([80, 60, 80])
-      // Le vainqueur ressort sur son thème, l'annonce enchaîne.
-      const text = `${flash.name} remporte le 301 !`
-      if (flash.signature && soundsEnabled()) {
-        void playSignature(flash.signature).then(() => say(text))
-      } else {
-        void say(text)
-      }
-    }
-    const timer = setTimeout(() => setFlash(null), 1800)
-    return () => clearTimeout(timer)
-  }, [flash])
 
   useEffect(preloadBoard, [])
 
@@ -461,110 +434,6 @@ export default function TirerPage() {
   // Verrou d'enregistrement : empêche d'insérer deux fois la même partie.
   const savedRef = useRef(false)
 
-  // Célébration de fin de défi 4 volées : le vainqueur est annoncé et ressort
-  // sur son thème musical ; confettis si au moins un record tombe. Le 301
-  // fête son vainqueur via le flash « Gagné ! » ; avec pouvoirs, pas de
-  // record à fêter (partie hors classement), mais un vainqueur quand même.
-  const celebratedRef = useRef(false)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: annonce déclenchée une seule fois à la fin de partie, pas à chaque rendu
-  useEffect(() => {
-    if (gameMode !== 'volees') return
-    const withPowers = powersActive && powersReplay !== null
-    const thrown = dartsByPlayer.reduce((sum, d) => sum + d.length, 0)
-    const done =
-      started &&
-      order.length > 0 &&
-      (withPowers ? powersReplay.finished : thrown === order.length * DARTS_PER_SESSION)
-    if (!done) {
-      celebratedRef.current = false
-      return
-    }
-    if (celebratedRef.current) return
-    celebratedRef.current = true
-    vibrate([40, 60, 40])
-    const recordHolders = withPowers
-      ? []
-      : order.filter(
-          (playerId, i) => sessionTotal(dartsByPlayer[i]) > (bestByPlayer.get(playerId) ?? -1),
-        )
-    if (recordHolders.length > 0) {
-      void fireConfetti('record')
-      fanfare('record')
-    }
-    const recordNames = recordHolders.map((id) => stageName(players.find((p) => p.id === id)))
-    const records =
-      recordNames.length > 0 ? `Nouveau record pour ${recordNames.join(' et ')} ! ` : ''
-    // En solo, pas de vainqueur à proclamer : on s'en tient aux records.
-    if (order.length < 2) {
-      if (records) announce({ lead: records.trim() })
-      return
-    }
-    const totals = withPowers
-      ? powersReplay.totals
-      : order.map((_, i) => sessionTotal(dartsByPlayer[i]))
-    const best = Math.max(...totals)
-    const winnerIds = order.filter((_, i) => totals[i] === best)
-    const winner = winnerIds.length === 1 ? players.find((p) => p.id === winnerIds[0]) : undefined
-    const winnerNames = winnerIds.map((id) => stageName(players.find((p) => p.id === id)))
-    announce({
-      lead: records.trim(),
-      signature: signatureOf(winner),
-      relay: winner
-        ? `${stageName(winner)} remporte la partie !`
-        : `Égalité entre ${winnerNames.join(' et ')} !`,
-    })
-  }, [gameMode, started, order, dartsByPlayer, bestByPlayer, players, powersActive, powersReplay])
-
-  // Sacre de la flétanque : l'équipe gagnante sort sur le thème d'un des siens.
-  const fletCelebratedRef = useRef(false)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: annonce déclenchée une seule fois à la fin de partie, pas à chaque rendu
-  useEffect(() => {
-    if (gameMode !== 'fletanque' || !started || fletReplay === null || !fletReplay.finished) {
-      fletCelebratedRef.current = false
-      return
-    }
-    if (fletCelebratedRef.current) return
-    fletCelebratedRef.current = true
-    void fireConfetti('record')
-    fanfare('record')
-    vibrate([80, 60, 80])
-    const side = fletReplay.winner!
-    const winners = teamPlayers(side).map((i) => players.find((p) => p.id === order[i]))
-    announce({
-      signature: winners.map((w) => signatureOf(w)).find((url) => url !== null) ?? null,
-      relay: `${winners.map((w) => stageName(w)).join(' et ')} remportent la flétanque, ${
-        fletReplay.scores[side]
-      } à ${fletReplay.scores[otherSide(side)]} !`,
-    })
-  }, [gameMode, started, fletReplay, players, order])
-
-  // Fin d'un jeu au tour par tour : le vainqueur sort sur son thème.
-  const turnCelebratedRef = useRef(false)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: annonce déclenchée une seule fois à la fin de partie, pas à chaque rendu
-  useEffect(() => {
-    if (!turnActive || turnReplay === null || !turnReplay.finished || turnGame === null) {
-      turnCelebratedRef.current = false
-      return
-    }
-    if (turnCelebratedRef.current) return
-    turnCelebratedRef.current = true
-    void fireConfetti('record')
-    fanfare('record')
-    vibrate([80, 60, 80])
-    const winners = turnReplay.winners.map((i) => players.find((p) => p.id === order[i]))
-    const label = TURN_GAMES[turnGame].label
-    announce({
-      lead: turnReplay.lastNote?.text.startsWith('Shanghai') ? 'Shanghai !' : '',
-      signature: winners.length === 1 ? signatureOf(winners[0]) : null,
-      relay:
-        winners.length === 1
-          ? `${stageName(winners[0])} remporte le ${label} !`
-          : winners.length > 1
-            ? `Égalité au ${label} entre ${winners.map((w) => stageName(w)).join(' et ')} !`
-            : `Fin du ${label}.`,
-    })
-  }, [turnActive, turnReplay, turnGame, players, order])
-
   if (!configured) return <SetupNotice />
   if (loading) return <p className="empty">Chargement…</p>
   if (error) return <p className="notice notice--error">Erreur : {error}</p>
@@ -595,14 +464,22 @@ export default function TirerPage() {
   // Les volées alternent entre joueurs : volée 1 de chacun, puis volée 2, etc.
   // (en 301, les volées écourtées sont complétées par des ratés neutres,
   // la rotation reste donc exacte ; avec pouvoirs, le moteur fait foi)
-  const globalVolley = Math.floor(thrownCount / DARTS_PER_VOLLEY)
+  // Partie finie, la dernière volée reste à l'écran le temps des célébrations.
+  const globalVolley = Math.floor((thrownCount - (finished ? 1 : 0)) / DARTS_PER_VOLLEY)
+  const finalPowerTurn = powersActive && finished ? (powersReplay?.turns.at(-1) ?? null) : null
   const currentPlayerIndex =
     powersActive && powersReplay !== null
-      ? (powersReplay.current?.player ?? powersReplay.pendingHole?.player ?? 0)
+      ? (powersReplay.current?.player ??
+        powersReplay.pendingHole?.player ??
+        finalPowerTurn?.player ??
+        0)
       : globalVolley % Math.max(1, order.length)
   const currentRound =
     powersActive && powersReplay !== null
-      ? (powersReplay.current?.round ?? powersReplay.pendingHole?.round ?? 0)
+      ? (powersReplay.current?.round ??
+        powersReplay.pendingHole?.round ??
+        finalPowerTurn?.round ??
+        0)
       : Math.floor(globalVolley / Math.max(1, order.length))
   const currentDarts = dartsByPlayer[currentPlayerIndex] ?? []
   const currentVolley = currentDarts.slice(currentRound * DARTS_PER_VOLLEY)
@@ -649,6 +526,8 @@ export default function TirerPage() {
     setStarted(true)
     setSaveError(null)
     setMenePick(null)
+    setMoment(null)
+    setCeremony('off')
 
     if (turnGame !== null) {
       // Killer : chacun reçoit son numéro au lancement, révélé joueur par joueur.
@@ -749,6 +628,38 @@ export default function TirerPage() {
     return relay ? `${relay} ${call}` : call
   }
 
+  /**
+   * Un coup d'éclat : ralenti sur la cible 3D quand la fléchette peut être
+   * rejouée, écran éclair sinon. Un coup qui finit la partie (`ending`) n'a pas
+   * d'écran éclair : le sacre suit aussitôt. Se résout une fois la fête finie.
+   */
+  async function celebrate(
+    dart: Dart,
+    { title, name, call }: { title: string; name: string; call: string },
+    ending = false,
+  ) {
+    const confetti = () => void fireConfetti('perfect')
+    const playback = dart.x === undefined ? null : boardRef.current?.replay(confetti)
+    if (!playback && ending) return
+    setMoment({ title, name, replay: Boolean(playback) })
+    crowd('cri')
+    void say(call)
+    vibrate([60, 60, 60, 60, 120])
+    if (playback) await playback
+    else {
+      confetti()
+      fanfare('perfect')
+      await new Promise((resolve) => setTimeout(resolve, 1800))
+    }
+    setMoment(null)
+  }
+
+  const perfect = (player: PlayerRow) => ({
+    title: '180 !',
+    name: player.name,
+    call: 'Cent quatre-vingts !',
+  })
+
   function announceVolley(volleyTotal: number, sessionDone: boolean, ownDarts: Dart[] = []) {
     const commentaire = volleyComment(volleyTotal, punchlines)
     // Le commentaire s'affiche pendant que l'annonceur le dit ; son coupé,
@@ -793,21 +704,26 @@ export default function TirerPage() {
     const nextJournal: MatchEvent[] = [...journal, { kind: 'dart', dart }]
     const after = replayPowers(order.length, assignments, nextJournal)
     setJournal(nextJournal)
+    setCeremony('armed')
 
     const volleyTotal = completedTurnTotal(powersReplay, after)
     if (volleyTotal === null) return
     if (volleyTotal === PERFECT_VOLLEY && currentPlayer) {
-      setFlash({ title: '180 !', name: currentPlayer.name, kind: 'perfect' })
-      return
-    }
+      void celebrate(dart, perfect(currentPlayer)).then(() => relayPowers(volleyTotal, after))
+    } else relayPowers(volleyTotal, after)
+  }
+
+  /** Commente la volée qui s'achève et appelle le joueur suivant (avec pouvoirs). */
+  function relayPowers(volleyTotal: number, after: NonNullable<typeof powersReplay>) {
+    // Partie finie : la parole est au sacre.
+    if (after.finished) return
     const commentaire = volleyComment(volleyTotal, punchlines)
     if (commentaire && soundsEnabled()) toast(commentaire)
     const nextPlayer =
       after.current !== null ? players.find((p) => p.id === order[after.current!.player]) : null
     const firstTurn =
       after.current !== null && after.dartsByPlayer[after.current.player].length === 0
-    const relais =
-      !after.finished && nextPlayer && order.length > 1 ? relayText(nextPlayer, firstTurn) : ''
+    const relais = nextPlayer && order.length > 1 ? relayText(nextPlayer, firstTurn) : ''
     // La signature n'accompagne que l'entrée en piste, pas les tours suivants.
     announce({
       lead: commentaire ?? '',
@@ -825,6 +741,7 @@ export default function TirerPage() {
       return
     }
     setJournal([...journal, { kind: 'power', ...event }])
+    setCeremony('armed')
     setPowerDialog(null)
     const def = POWER_BY_ID[event.power]
     const actor = players.find((p) => p.id === order[event.actor])
@@ -842,8 +759,9 @@ export default function TirerPage() {
     const after = replayFletanque(fletOpener, next)
     setFletJournal(next)
     setMenePick(null)
+    setCeremony('armed')
     vibrate([40, 60, 40])
-    if (after.finished) return // le sacre est annoncé par la célébration
+    if (after.finished) return // la parole est au sacre
     announce({
       lead:
         holder !== null && points > 0
@@ -862,8 +780,15 @@ export default function TirerPage() {
     const next = [...turnJournal, dart]
     const after = TURN_GAMES[turnGame].replay(order.length, turnSetup, next)
     setTurnJournal(next)
-    if (after.finished) return // le sacre est annoncé par la célébration
+    setCeremony('armed')
     const thrower = turnReplay.current ?? 0
+    if (after.finished) {
+      const name = players.find((p) => p.id === order[thrower])?.name ?? '?'
+      // Un Shanghai termine la partie sur-le-champ : il mérite son ralenti.
+      if (turnGame === 'shanghai' && (after.state as ShanghaiState).shanghai !== null)
+        void celebrate(dart, { title: 'Shanghai !', name, call: 'Shanghai !' }, true)
+      return // la parole est au sacre
+    }
     const nameAt = (i: number) => stageName(players.find((p) => p.id === order[i]))
     const lead = after.lastNote
       ? after.lastNote.text
@@ -905,6 +830,7 @@ export default function TirerPage() {
     }
     if (finished) return
     hitFeedback(dart)
+    setCeremony('armed')
 
     if (gameMode === '301') {
       const own = [...currentDarts, dart]
@@ -913,12 +839,8 @@ export default function TirerPage() {
       if (result.finished) {
         setPlayerDarts(currentPlayerIndex, padVolley(own))
         if (currentPlayer) {
-          setFlash({
-            title: 'Gagné !',
-            name: currentPlayer.name,
-            kind: 'win',
-            signature: signatureOf(currentPlayer),
-          })
+          const finish = { title: 'Finish !', name: currentPlayer.name, call: 'Finish !' }
+          void celebrate(dart, finish, true)
         }
         return
       }
@@ -938,8 +860,11 @@ export default function TirerPage() {
       }
       setPlayerDarts(currentPlayerIndex, own)
       if (own.length % DARTS_PER_VOLLEY === 0) {
-        const volleyDarts = own.slice(-DARTS_PER_VOLLEY)
-        announceVolley(sessionTotal(volleyDarts), false, own)
+        const volleyTotal = sessionTotal(own.slice(-DARTS_PER_VOLLEY))
+        const next = () => announceVolley(volleyTotal, false, own)
+        if (volleyTotal === PERFECT_VOLLEY && currentPlayer) {
+          void celebrate(dart, perfect(currentPlayer)).then(next)
+        } else next()
       }
       return
     }
@@ -947,11 +872,24 @@ export default function TirerPage() {
     const volleyAfterThrow = [...currentVolley, dart]
     if (volleyAfterThrow.length === DARTS_PER_VOLLEY) {
       const volleyTotal = sessionTotal(volleyAfterThrow)
-      if (volleyTotal === PERFECT_VOLLEY && currentPlayer) {
-        setFlash({ title: '180 !', name: currentPlayer.name, kind: 'perfect' })
-      } else {
-        announceVolley(volleyTotal, thrownCount + 1 === totalDarts)
+      const over = thrownCount + 1 === totalDarts
+      const own = [...currentDarts, dart]
+      const best = currentPlayer && bestByPlayer.get(currentPlayer.id)
+      // Une toute première partie est forcément un record : on ne la rejoue pas.
+      const record =
+        own.length === DARTS_PER_SESSION && best !== undefined && sessionTotal(own) > best
+      // Fin de partie : la parole est au sacre, sauf seul, où personne ne gagne.
+      const next = () => {
+        if (!over) announceVolley(volleyTotal, false)
       }
+      if (volleyTotal === PERFECT_VOLLEY && currentPlayer) {
+        void celebrate(dart, perfect(currentPlayer)).then(next)
+      } else if (record && currentPlayer) {
+        const call = `Nouveau record pour ${stageName(currentPlayer)} !`
+        const title = `Record : ${sessionTotal(own)}`
+        void celebrate(dart, { title, name: currentPlayer.name, call }).then(next)
+      } else if (over && order.length === 1) announceVolley(volleyTotal, true)
+      else next()
     }
     setPlayerDarts(currentPlayerIndex, [...currentDarts, dart])
   }
@@ -1013,6 +951,8 @@ export default function TirerPage() {
     setTurnSetup(null)
     setTurnJournal([])
     setTournamentMatch(null)
+    setMoment(null)
+    setCeremony('off')
   }
 
   /**
@@ -1140,12 +1080,25 @@ export default function TirerPage() {
     }
   }
 
-  const flashOverlay = flash !== null && (
-    <div className="flash180" role="status">
-      <span className="flash180__score">{flash.title}</span>
-      <span className="flash180__name">{flash.name}</span>
-    </div>
-  )
+  const momentOverlay =
+    moment !== null &&
+    (moment.replay ? (
+      <div className="replay">
+        <div className="replay__card" role="status">
+          <p className="replay__tag">Ralenti</p>
+          <p className="replay__title">{moment.title}</p>
+          <p className="replay__name">{moment.name}</p>
+        </div>
+        <button type="button" className="moment-skip" onClick={() => boardRef.current?.cut()}>
+          Passer le ralenti
+        </button>
+      </div>
+    ) : (
+      <div className="flash180" role="status">
+        <span className="flash180__score">{moment.title}</span>
+        <span className="flash180__name">{moment.name}</span>
+      </div>
+    ))
 
   // Rencontre de tournoi : joueurs et jeu sont imposés, on ne fait que lancer.
   if (!started && tournamentMatch !== null) {
@@ -1343,68 +1296,98 @@ export default function TirerPage() {
     )
   }
 
-  if (finished) {
-    // En flétanque, le récapitulatif compte les équipes, pas les joueurs.
-    const fletRecap: RecapLine[] | null =
+  /** Le classement de la partie, vainqueur en tête. En flétanque, il compte les équipes. */
+  function buildRecap(): RecapLine[] {
+    const lines: RecapLine[] =
       fletanqueActive && fletReplay !== null
         ? ([0, 1] as Side[]).map((side) => ({
             playerId: `equipe-${side}`,
+            rank: side,
             name: `${SIDE_LABEL[side]} — ${teamRoster(side)}`,
+            people: teamPlayers(side).map((i) => fletPlayer(i)?.name ?? '?'),
             total: fletReplay.scores[side],
+            score: `${fletReplay.scores[side]} à ${fletReplay.scores[otherSide(side)]}`,
             won: fletReplay.winner === side,
             record: false,
             sub: null,
           }))
-        : null
-    const turnRecap: RecapLine[] | null =
-      turnActive && turnReplay !== null && turnGame !== null
-        ? order.map((playerId, i) => {
-            const total = TURN_GAMES[turnGame].total(turnReplay.state, i)
-            return {
+        : order.map((playerId, rank) => {
+            const name = players.find((p) => p.id === playerId)?.name ?? '?'
+            const base = {
               playerId,
-              name: players.find((p) => p.id === playerId)?.name ?? '?',
-              total,
-              won: turnReplay.winners.includes(i),
-              record: false,
-              sub: TURN_GAMES[turnGame].totalLabel(total),
-            }
-          })
-        : null
-    const recap: RecapLine[] = (
-      turnRecap ??
-      fletRecap ??
-      order.map((playerId, i) => {
-        const player = players.find((p) => p.id === playerId)
-        if (powersActive && powersReplay !== null) {
-          return {
-            playerId,
-            name: player?.name ?? '?',
-            total: powersReplay.totals[i],
-            won: false,
-            record: false,
-            sub: powersReplay.bonuses[i] > 0 ? `dont +${powersReplay.bonuses[i]} de bonus` : null,
-          }
-        }
-        return gameMode === '301'
-          ? {
-              playerId,
-              name: player?.name ?? '?',
-              total: replays[i].scored,
-              won: replays[i].finished,
-              record: false,
-              sub: replays[i].finished ? '301 franchi' : `reste ${replays[i].remaining}`,
-            }
-          : {
-              playerId,
-              name: player?.name ?? '?',
-              total: sessionTotal(dartsByPlayer[i]),
+              rank,
+              name,
+              people: [name],
               won: false,
-              record: sessionTotal(dartsByPlayer[i]) > (bestByPlayer.get(playerId) ?? -1),
+              record: false,
               sub: null,
             }
-      })
-    ).sort((a, b) => Number(b.won) - Number(a.won) || b.total - a.total)
+            if (turnReplay !== null && turnGame !== null) {
+              const total = TURN_GAMES[turnGame].total(turnReplay.state, rank)
+              const score = TURN_GAMES[turnGame].totalLabel(total)
+              return { ...base, total, score, won: turnReplay.winners.includes(rank), sub: score }
+            }
+            if (powersActive && powersReplay !== null) {
+              const total = powersReplay.totals[rank]
+              const bonus = powersReplay.bonuses[rank]
+              return {
+                ...base,
+                total,
+                score: `${total} points`,
+                sub: bonus > 0 ? `dont +${bonus} de bonus` : null,
+              }
+            }
+            if (gameMode === '301') {
+              const { scored, remaining, finished: won } = replays[rank]
+              const score = won ? '301 franchi' : `reste ${remaining}`
+              return { ...base, total: scored, score, won, sub: score }
+            }
+            const total = sessionTotal(dartsByPlayer[rank])
+            return {
+              ...base,
+              total,
+              score: `${total} points`,
+              record: total > (bestByPlayer.get(playerId) ?? -1),
+            }
+          })
+    return lines.sort((a, b) => Number(b.won) - Number(a.won) || b.total - a.total)
+  }
 
+  /** Ce que l'annonceur dit du vainqueur, et le thème sur lequel il sort. */
+  function crowning({ winners }: Verdict): { call: string; signature: string | null } {
+    const champions = winners.flatMap(({ rank }) =>
+      gameMode === 'fletanque' ? teamPlayers(rank as Side).map(fletPlayer) : [fletPlayer(rank)],
+    )
+    const names = champions.map(stageName).join(' et ')
+    const prize =
+      gameMode === 'volees'
+        ? 'la partie'
+        : gameMode === 'fletanque'
+          ? `la flétanque, ${winners[0].score}`
+          : `le ${turnGame !== null ? TURN_GAMES[turnGame].label : '301'}`
+    if (winners.length > 1) return { call: `Égalité entre ${names} !`, signature: null }
+    return {
+      call: `${names} ${champions.length > 1 ? 'remportent' : 'remporte'} ${prize} !`,
+      signature: champions.map(signatureOf).find((url) => url !== null) ?? null,
+    }
+  }
+
+  const recap = finished ? buildRecap() : []
+  const verdict = verdictOf(recap)
+  // Tant que la fête dure, l'écran de partie reste en place derrière elle.
+  const celebrating = ceremony === 'armed' && (moment !== null || verdict !== null)
+  const sacre = finished && celebrating && moment === null && verdict !== null && (
+    <Sacre
+      verdict={verdict}
+      game={powersActive ? 'Pouvoirs' : gameLabel(gameMode)}
+      {...crowning(verdict)}
+      pique={flopLine(matchId ?? '', punchlines)}
+      board={boardRef}
+      onDone={() => setCeremony('done')}
+    />
+  )
+
+  if (finished && !celebrating) {
     return (
       <div className="stack">
         <section>
@@ -1480,7 +1463,6 @@ export default function TirerPage() {
         <button type="button" className="button-ghost" onClick={() => void abandon()}>
           Abandonner la partie
         </button>
-        {flashOverlay}
       </div>
     )
   }
@@ -1498,8 +1480,10 @@ export default function TirerPage() {
           onUndo={undo}
           undoDisabled={turnJournal.length === 0}
           onAbandon={() => void abandon()}
+          board={boardRef}
         />
-        {flashOverlay}
+        {momentOverlay}
+        {sacre}
       </>
     )
   }
@@ -1508,103 +1492,106 @@ export default function TirerPage() {
     const replay = fletReplay
 
     return (
-      <div className="scorer">
-        <div className="scorer__status">
-          <div>
-            <p className="scorer__volley">Flétanque · Mène {replay.menes.length + 1}</p>
-            <p className="scorer__thrower" key={replay.opener}>
-              {SIDE_LABEL[replay.opener]} ouvre
-            </p>
-          </div>
-          <div className="scorer__actions">
-            <SoundToggle />
-            <button type="button" className="button-ghost" onClick={() => void abandon()}>
-              Abandonner
-            </button>
-          </div>
-        </div>
-
-        <div className="flet-teams">
-          {([0, 1] as Side[]).map((side) => (
-            <section
-              key={side}
-              className={menePick === side ? 'flet-team flet-team--point' : 'flet-team'}
-            >
-              <div className="flet-team__head">
-                <span className="flet-team__label">
-                  {SIDE_LABEL[side]}
-                  {replay.opener === side && <em className="flet-team__point"> · ouvre</em>}
-                </span>
-                <RollingNumber className="flet-team__score" value={replay.scores[side]} />
-              </div>
-              <p className="flet-team__roster">{teamRoster(side)}</p>
-            </section>
-          ))}
-        </div>
-
-        <section className="flet-call">
-          {menePick === null ? (
-            <>
-              <p className="flet-call__title">Qui prend la mène ?</p>
-              <p className="flet-call__hint">
-                Une fois les douze fléchettes tirées, l’équipe la plus proche du centre prend la
-                mène.
+      <>
+        <div className="scorer">
+          <div className="scorer__status">
+            <div>
+              <p className="scorer__volley">Flétanque · Mène {replay.menes.length + 1}</p>
+              <p className="scorer__thrower" key={replay.opener}>
+                {SIDE_LABEL[replay.opener]} ouvre
               </p>
-              <div className="flet-outcomes">
-                {([0, 1] as Side[]).map((side) => (
-                  <button
-                    key={side}
-                    type="button"
-                    className={`flet-outcome flet-outcome--${side === 0 ? 'a' : 'b'}`}
-                    onClick={() => setMenePick(side)}
-                  >
+            </div>
+            <div className="scorer__actions">
+              <SoundToggle />
+              <button type="button" className="button-ghost" onClick={() => void abandon()}>
+                Abandonner
+              </button>
+            </div>
+          </div>
+
+          <div className="flet-teams">
+            {([0, 1] as Side[]).map((side) => (
+              <section
+                key={side}
+                className={menePick === side ? 'flet-team flet-team--point' : 'flet-team'}
+              >
+                <div className="flet-team__head">
+                  <span className="flet-team__label">
                     {SIDE_LABEL[side]}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  className="flet-outcome flet-outcome--tie"
-                  onClick={() => closeMene(null, 0)}
-                >
-                  Mène nulle
-                </button>
-              </div>
-            </>
-          ) : (
-            <>
-              <p className="flet-call__title">{SIDE_LABEL[menePick]} prend la mène</p>
-              <p className="flet-call__hint">
-                Combien de ses fléchettes sont plus proches que la meilleure de{' '}
-                {SIDE_LABEL[otherSide(menePick)]} ?
-              </p>
-              <div className="flet-points">
-                {POINTS_OPTIONS.map((points) => (
+                    {replay.opener === side && <em className="flet-team__point"> · ouvre</em>}
+                  </span>
+                  <RollingNumber className="flet-team__score" value={replay.scores[side]} />
+                </div>
+                <p className="flet-team__roster">{teamRoster(side)}</p>
+              </section>
+            ))}
+          </div>
+
+          <section className="flet-call">
+            {menePick === null ? (
+              <>
+                <p className="flet-call__title">Qui prend la mène ?</p>
+                <p className="flet-call__hint">
+                  Une fois les douze fléchettes tirées, l’équipe la plus proche du centre prend la
+                  mène.
+                </p>
+                <div className="flet-outcomes">
+                  {([0, 1] as Side[]).map((side) => (
+                    <button
+                      key={side}
+                      type="button"
+                      className={`flet-outcome flet-outcome--${side === 0 ? 'a' : 'b'}`}
+                      onClick={() => setMenePick(side)}
+                    >
+                      {SIDE_LABEL[side]}
+                    </button>
+                  ))}
                   <button
-                    key={points}
                     type="button"
-                    className="key key--sector"
-                    onClick={() => closeMene(menePick, points)}
+                    className="flet-outcome flet-outcome--tie"
+                    onClick={() => closeMene(null, 0)}
                   >
-                    {points}
+                    Mène nulle
                   </button>
-                ))}
-              </div>
-            </>
-          )}
-          <button
-            type="button"
-            className="button-ghost"
-            onClick={undo}
-            disabled={menePick === null && fletJournal.length === 0}
-          >
-            {menePick === null ? 'Annuler la dernière mène' : 'Retour'}
-          </button>
-        </section>
-      </div>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="flet-call__title">{SIDE_LABEL[menePick]} prend la mène</p>
+                <p className="flet-call__hint">
+                  Combien de ses fléchettes sont plus proches que la meilleure de{' '}
+                  {SIDE_LABEL[otherSide(menePick)]} ?
+                </p>
+                <div className="flet-points">
+                  {POINTS_OPTIONS.map((points) => (
+                    <button
+                      key={points}
+                      type="button"
+                      className="key key--sector"
+                      onClick={() => closeMene(menePick, points)}
+                    >
+                      {points}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            <button
+              type="button"
+              className="button-ghost"
+              onClick={undo}
+              disabled={menePick === null && fletJournal.length === 0}
+            >
+              {menePick === null ? 'Annuler la dernière mène' : 'Retour'}
+            </button>
+          </section>
+        </div>
+        {sacre}
+      </>
     )
   }
 
-  const activeTurn = powersActive ? (powersReplay?.activeTurn ?? null) : null
+  const activeTurn = powersActive ? (powersReplay?.activeTurn ?? finalPowerTurn) : null
   // La volée qui vient de s'achever reste lisible quand la main passe.
   const previousVolley: { player: number; darts: Dart[] } | null = (() => {
     if (powersActive && powersReplay !== null) {
@@ -1628,268 +1615,272 @@ export default function TirerPage() {
   const pendingSlot = powersActive ? (powersReplay?.pendingSlot ?? null) : null
 
   return (
-    <div className="scorer">
-      <div className="scorer__status">
-        <div>
-          <p className="scorer__volley">
-            {gameMode === '301'
-              ? `301 · volée ${currentRound + 1}`
-              : powersActive
-                ? `🃏 Volée ${currentRound + 1} sur ${VOLLEYS_PER_SESSION}`
-                : `Volée ${currentRound + 1} sur ${VOLLEYS_PER_SESSION}`}
-          </p>
-          <p className="scorer__thrower" key={currentPlayer?.id}>
-            {currentPlayer?.name}
-            {pendingSlot !== null && <em> relance !</em>}
-          </p>
+    <>
+      <div className="scorer">
+        <div className="scorer__status">
+          <div>
+            <p className="scorer__volley">
+              {gameMode === '301'
+                ? `301 · volée ${currentRound + 1}`
+                : powersActive
+                  ? `🃏 Volée ${currentRound + 1} sur ${VOLLEYS_PER_SESSION}`
+                  : `Volée ${currentRound + 1} sur ${VOLLEYS_PER_SESSION}`}
+            </p>
+            <p className="scorer__thrower" key={currentPlayer?.id}>
+              {currentPlayer?.name}
+              {pendingSlot !== null && <em> relance !</em>}
+            </p>
+          </div>
+          <div className="scorer__actions">
+            <SoundToggle />
+            <button type="button" className="button-ghost" onClick={() => void abandon()}>
+              Abandonner
+            </button>
+          </div>
         </div>
-        <div className="scorer__actions">
-          <SoundToggle />
-          <button type="button" className="button-ghost" onClick={() => void abandon()}>
-            Abandonner
-          </button>
-        </div>
-      </div>
 
-      {checkout !== null && (
-        <p className="checkout" aria-live="polite">
-          <span className="checkout__label">Finish</span>
-          {checkout.map((dart, i) => (
-            <span key={i} className="checkout__dart">
-              {dartLabel(dart)}
-            </span>
-          ))}
-        </p>
-      )}
+        {checkout !== null && (
+          <p className="checkout" aria-live="polite">
+            <span className="checkout__label">Finish</span>
+            {checkout.map((dart, i) => (
+              <span key={i} className="checkout__dart">
+                {dartLabel(dart)}
+              </span>
+            ))}
+          </p>
+        )}
 
-      <div className="scorer__slots">
-        {Array.from({ length: slotCount }, (_, i) => {
-          const dart = activeTurn ? activeTurn.darts[i] : currentVolley[i]
-          return (
-            <div key={i} className={dart ? 'slot slot--filled' : 'slot'}>
-              <span className="slot__index">{i + 1}</span>
-              {dart ? (
-                <>
-                  <span className="slot__label">{dartLabel(dart)}</span>
-                  <span className="slot__value">{dartValue(dart)}</span>
-                </>
-              ) : (
-                <span className="slot__empty">{i === pendingSlot ? 'Relance' : ''}</span>
-              )}
-            </div>
-          )
-        })}
-      </div>
-
-      {previousVolley && order.length > 1 && (
-        <LastVolley
-          name={players.find((p) => p.id === order[previousVolley.player])?.name ?? '?'}
-          darts={previousVolley.darts}
-        />
-      )}
-
-      <ol className="scoreboard" aria-label={gameMode === '301' ? 'Points restants' : 'Scores'}>
-        {order.map((playerId, i) => {
-          const player = players.find((p) => p.id === playerId)
-          return (
-            <li
-              key={playerId}
-              className={
-                i === currentPlayerIndex
-                  ? 'scoreboard__row scoreboard__row--active'
-                  : 'scoreboard__row'
-              }
-              aria-current={i === currentPlayerIndex ? 'step' : undefined}
-            >
-              <span className="scoreboard__name">{player?.name}</span>
-              <RollingNumber
-                className="scoreboard__score"
-                value={
-                  powersActive && powersReplay !== null
-                    ? powersReplay.totals[i]
-                    : gameMode === '301'
-                      ? (replays[i]?.remaining ?? START_301)
-                      : sessionTotal(dartsByPlayer[i])
-                }
-              />
-            </li>
-          )
-        })}
-      </ol>
-
-      {powersActive && powersReplay !== null && assignments !== null && (
-        <div className="powers-bar">
-          {order.map((playerId, i) => {
-            const held = powersReplay.holders[i]
-            const def = POWER_BY_ID[held ?? assignments[i]]
-            const player = players.find((p) => p.id === playerId)
-            const ready =
-              held !== null &&
-              canActivate(order.length, assignments, journal, { power: held, actor: i }).ok
+        <div className="scorer__slots">
+          {Array.from({ length: slotCount }, (_, i) => {
+            const dart = activeTurn ? activeTurn.darts[i] : currentVolley[i]
             return (
-              <button
-                key={playerId}
-                type="button"
-                className={
-                  held === null
-                    ? 'power-chip power-chip--used'
-                    : ready
-                      ? 'power-chip power-chip--ready'
-                      : 'power-chip'
-                }
-                disabled={held === null}
-                title={`${def.persona} — ${def.description}`}
-                onClick={() => {
-                  if (held === null) return
-                  const check = canActivate(order.length, assignments, journal, {
-                    power: held,
-                    actor: i,
-                  })
-                  if (!check.ok) {
-                    toast(check.reason)
-                    return
-                  }
-                  if (POWER_BY_ID[held].param === 'rien') activatePower({ power: held, actor: i })
-                  else setPowerDialog(i)
-                }}
-              >
-                <span className="power-chip__emoji" aria-hidden="true">
-                  {def.emoji}
-                </span>
-                <span className="power-chip__who">{player?.name}</span>
-                <span className="power-chip__title">{held === null ? 'utilisé' : def.title}</span>
-              </button>
+              <div key={i} className={dart ? 'slot slot--filled' : 'slot'}>
+                <span className="slot__index">{i + 1}</span>
+                {dart ? (
+                  <>
+                    <span className="slot__label">{dartLabel(dart)}</span>
+                    <span className="slot__value">{dartValue(dart)}</span>
+                  </>
+                ) : (
+                  <span className="slot__empty">{i === pendingSlot ? 'Relance' : ''}</span>
+                )}
+              </div>
             )
           })}
         </div>
-      )}
 
-      {powersActive &&
-        powerDialog !== null &&
-        assignments !== null &&
-        powersReplay !== null &&
-        (() => {
-          const actor = powerDialog
-          const held = powersReplay.holders[actor]
-          if (held === null) return null
-          const def = POWER_BY_ID[held]
-          const copiables = [
-            ...new Set(
-              powersReplay.usedPowers.filter((u) => u.power !== 'copie').map((u) => u.power),
-            ),
-          ]
-          return (
-            <section className="power-dialog">
-              <p className="power-dialog__title">
-                {def.emoji} {def.title}
-              </p>
-              <p className="power-dialog__desc">{def.description}</p>
-              <div className="chips">
-                {def.param === 'cible' &&
-                  order.map(
-                    (pid, t) =>
-                      t !== actor && (
-                        <button
-                          key={pid}
-                          type="button"
-                          className="chip"
-                          onClick={() => activatePower({ power: held, actor, target: t })}
-                        >
-                          {players.find((p) => p.id === pid)?.name}
-                        </button>
-                      ),
-                  )}
-                {def.param === 'secteur' &&
-                  SECTORS.map((sector) => (
-                    <button
-                      key={sector}
-                      type="button"
-                      className="chip"
-                      onClick={() => activatePower({ power: held, actor, sector })}
-                    >
-                      {sector}
-                    </button>
-                  ))}
-                {def.param === 'vote' && (
-                  <>
-                    <button
-                      type="button"
-                      className="chip"
-                      onClick={() => activatePower({ power: held, actor, outcome: 'normal' })}
-                    >
-                      Vote : rien ne change
-                    </button>
-                    <button
-                      type="button"
-                      className="chip"
-                      onClick={() =>
-                        activatePower({ power: held, actor, outcome: 'triples-double' })
-                      }
-                    >
-                      Vote : triples valent double
-                    </button>
-                  </>
-                )}
-                {def.param === 'pouvoir' &&
-                  copiables.map((powerId) => (
-                    <button
-                      key={powerId}
-                      type="button"
-                      className="chip"
-                      onClick={() => activatePower({ power: held, actor, copied: powerId })}
-                    >
-                      {POWER_BY_ID[powerId].emoji} {POWER_BY_ID[powerId].title}
-                    </button>
-                  ))}
-                {def.param === 'virage' &&
-                  (() => {
-                    const turn = [...powersReplay.turns]
-                      .reverse()
-                      .find(
-                        (t) =>
-                          t.player === actor &&
-                          t.darts.length >= t.size &&
-                          t.darts.every((x) => x !== null),
-                      )
-                    if (!turn) return null
-                    return virageOptions(turn).map(({ slot, dart }) => (
+        {previousVolley && order.length > 1 && (
+          <LastVolley
+            name={players.find((p) => p.id === order[previousVolley.player])?.name ?? '?'}
+            darts={previousVolley.darts}
+          />
+        )}
+
+        <ol className="scoreboard" aria-label={gameMode === '301' ? 'Points restants' : 'Scores'}>
+          {order.map((playerId, i) => {
+            const player = players.find((p) => p.id === playerId)
+            return (
+              <li
+                key={playerId}
+                className={
+                  i === currentPlayerIndex
+                    ? 'scoreboard__row scoreboard__row--active'
+                    : 'scoreboard__row'
+                }
+                aria-current={i === currentPlayerIndex ? 'step' : undefined}
+              >
+                <span className="scoreboard__name">{player?.name}</span>
+                <RollingNumber
+                  className="scoreboard__score"
+                  value={
+                    powersActive && powersReplay !== null
+                      ? powersReplay.totals[i]
+                      : gameMode === '301'
+                        ? (replays[i]?.remaining ?? START_301)
+                        : sessionTotal(dartsByPlayer[i])
+                  }
+                />
+              </li>
+            )
+          })}
+        </ol>
+
+        {powersActive && powersReplay !== null && assignments !== null && (
+          <div className="powers-bar">
+            {order.map((playerId, i) => {
+              const held = powersReplay.holders[i]
+              const def = POWER_BY_ID[held ?? assignments[i]]
+              const player = players.find((p) => p.id === playerId)
+              const ready =
+                held !== null &&
+                canActivate(order.length, assignments, journal, { power: held, actor: i }).ok
+              return (
+                <button
+                  key={playerId}
+                  type="button"
+                  className={
+                    held === null
+                      ? 'power-chip power-chip--used'
+                      : ready
+                        ? 'power-chip power-chip--ready'
+                        : 'power-chip'
+                  }
+                  disabled={held === null}
+                  title={`${def.persona} — ${def.description}`}
+                  onClick={() => {
+                    if (held === null) return
+                    const check = canActivate(order.length, assignments, journal, {
+                      power: held,
+                      actor: i,
+                    })
+                    if (!check.ok) {
+                      toast(check.reason)
+                      return
+                    }
+                    if (POWER_BY_ID[held].param === 'rien') activatePower({ power: held, actor: i })
+                    else setPowerDialog(i)
+                  }}
+                >
+                  <span className="power-chip__emoji" aria-hidden="true">
+                    {def.emoji}
+                  </span>
+                  <span className="power-chip__who">{player?.name}</span>
+                  <span className="power-chip__title">{held === null ? 'utilisé' : def.title}</span>
+                </button>
+              )
+            })}
+          </div>
+        )}
+
+        {powersActive &&
+          powerDialog !== null &&
+          assignments !== null &&
+          powersReplay !== null &&
+          (() => {
+            const actor = powerDialog
+            const held = powersReplay.holders[actor]
+            if (held === null) return null
+            const def = POWER_BY_ID[held]
+            const copiables = [
+              ...new Set(
+                powersReplay.usedPowers.filter((u) => u.power !== 'copie').map((u) => u.power),
+              ),
+            ]
+            return (
+              <section className="power-dialog">
+                <p className="power-dialog__title">
+                  {def.emoji} {def.title}
+                </p>
+                <p className="power-dialog__desc">{def.description}</p>
+                <div className="chips">
+                  {def.param === 'cible' &&
+                    order.map(
+                      (pid, t) =>
+                        t !== actor && (
+                          <button
+                            key={pid}
+                            type="button"
+                            className="chip"
+                            onClick={() => activatePower({ power: held, actor, target: t })}
+                          >
+                            {players.find((p) => p.id === pid)?.name}
+                          </button>
+                        ),
+                    )}
+                  {def.param === 'secteur' &&
+                    SECTORS.map((sector) => (
                       <button
-                        key={`${slot}-${dart.sector}-${dart.mult}`}
+                        key={sector}
                         type="button"
                         className="chip"
-                        onClick={() => activatePower({ power: held, actor, slot, dart })}
+                        onClick={() => activatePower({ power: held, actor, sector })}
                       >
-                        {dartLabel(turn.darts[slot]!)} → {dartLabel(dart)}
+                        {sector}
                       </button>
-                    ))
-                  })()}
-              </div>
-              <button type="button" className="button-ghost" onClick={() => setPowerDialog(null)}>
-                Fermer
-              </button>
-            </section>
-          )
-        })()}
+                    ))}
+                  {def.param === 'vote' && (
+                    <>
+                      <button
+                        type="button"
+                        className="chip"
+                        onClick={() => activatePower({ power: held, actor, outcome: 'normal' })}
+                      >
+                        Vote : rien ne change
+                      </button>
+                      <button
+                        type="button"
+                        className="chip"
+                        onClick={() =>
+                          activatePower({ power: held, actor, outcome: 'triples-double' })
+                        }
+                      >
+                        Vote : triples valent double
+                      </button>
+                    </>
+                  )}
+                  {def.param === 'pouvoir' &&
+                    copiables.map((powerId) => (
+                      <button
+                        key={powerId}
+                        type="button"
+                        className="chip"
+                        onClick={() => activatePower({ power: held, actor, copied: powerId })}
+                      >
+                        {POWER_BY_ID[powerId].emoji} {POWER_BY_ID[powerId].title}
+                      </button>
+                    ))}
+                  {def.param === 'virage' &&
+                    (() => {
+                      const turn = [...powersReplay.turns]
+                        .reverse()
+                        .find(
+                          (t) =>
+                            t.player === actor &&
+                            t.darts.length >= t.size &&
+                            t.darts.every((x) => x !== null),
+                        )
+                      if (!turn) return null
+                      return virageOptions(turn).map(({ slot, dart }) => (
+                        <button
+                          key={`${slot}-${dart.sector}-${dart.mult}`}
+                          type="button"
+                          className="chip"
+                          onClick={() => activatePower({ power: held, actor, slot, dart })}
+                        >
+                          {dartLabel(turn.darts[slot]!)} → {dartLabel(dart)}
+                        </button>
+                      ))
+                    })()}
+                </div>
+                <button type="button" className="button-ghost" onClick={() => setPowerDialog(null)}>
+                  Fermer
+                </button>
+              </section>
+            )
+          })()}
 
-      <DartInput
-        volley={
-          activeTurn
-            ? activeTurn.darts
-            : Array.from({ length: slotCount }, (_, i) => currentVolley[i] ?? null)
-        }
-        lastVolley={previousVolley}
-        thrower={currentPlayerIndex}
-        onThrow={throwDart}
-        onUndo={undo}
-        undoDisabled={
-          powersActive
-            ? journal.length === 0
-            : gameMode === '301'
-              ? currentVolley.length === 0
-              : thrownCount === 0
-        }
-      />
-      {flashOverlay}
-    </div>
+        <DartInput
+          board={boardRef}
+          volley={
+            activeTurn
+              ? activeTurn.darts
+              : Array.from({ length: slotCount }, (_, i) => currentVolley[i] ?? null)
+          }
+          lastVolley={previousVolley}
+          thrower={currentPlayerIndex}
+          onThrow={throwDart}
+          onUndo={undo}
+          undoDisabled={
+            powersActive
+              ? journal.length === 0
+              : gameMode === '301'
+                ? currentVolley.length === 0
+                : thrownCount === 0
+          }
+        />
+      </div>
+      {momentOverlay}
+      {sacre}
+    </>
   )
 }

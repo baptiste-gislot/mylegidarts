@@ -107,7 +107,11 @@ export function replayTurnGame<S>(
     volleyClosed = false
 
     winners = rules.winners(state, false)
-    if (winners !== null) break
+    if (winners !== null) {
+      // La volée du vainqueur, même incomplète : l'écran la garde plantée.
+      lastVolley = { player: current, darts: volley }
+      break
+    }
 
     // La main passe au bout de trois fléchettes, ou tout de suite si le
     // lanceur vient de s'éliminer lui-même.

@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useSyncExternalStore } from 'react'
+import { type Ref, useState, useSyncExternalStore } from 'react'
 import { BOARD_SECTORS } from '@/lib/heatmap'
 import type { Dart } from '@/lib/scoring'
-import { Board3D } from './Board3D'
+import { Board3D, type BoardHandle } from './Board3D'
 
 /** Un poste à souris : le même critère que la mise en page du plateau (globals.css). */
 const DESK = '(hover: hover) and (pointer: fine) and (min-width: 900px)'
@@ -20,6 +20,8 @@ export function preloadBoard(): void {
 }
 
 interface DartInputProps {
+  /** Le plateau 3D ; reste vide au pavé. */
+  board?: Ref<BoardHandle>
   /** Fléchettes déjà saisies dans la volée en cours (null = emplacement vide). */
   volley: (Dart | null)[]
   /** Dernière volée achevée, encore plantée quand la main passe. */
@@ -37,6 +39,7 @@ interface DartInputProps {
  * chargement ; si la 3D ne démarre pas, le pavé prend la place de la cible.
  */
 export function DartInput({
+  board,
   volley,
   lastVolley,
   thrower,
@@ -66,6 +69,7 @@ export function DartInput({
       <div className="dart-input__board">
         {desk && !failed && (
           <Board3D
+            ref={board}
             volley={volley}
             lastVolley={lastVolley}
             thrower={thrower}

@@ -1,18 +1,31 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import type { Stage } from '@/lib/board3d/stage'
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import type { Ceremony, Stage } from '@/lib/board3d/stage'
+import { playerColor } from '@/lib/playerColors'
 import { type Impact, impactOf } from '@/lib/realBoard'
 import { type Dart, dartLabel, dartValue } from '@/lib/scoring'
-
-/** La couleur des fléchettes de chacun, dans l'ordre de passage. */
-const FLIGHT_COLORS = ['#ffd23f', '#e5383b', '#3fa7ff', '#2fd17c', '#ff8a3d', '#b98cff']
-const flightColor = (player: number) => FLIGHT_COLORS[player % FLIGHT_COLORS.length]
+import { thock } from '@/lib/sound'
 
 /** Le temps de lire la volée achevée avant de retirer ses fléchettes. */
 const SETTLE_MS = 1600
+/** Le temps de voir la fléchette se planter avant de la rejouer. */
+const REPLAY_DELAY_MS = 700
+
+/** Ce que l'écran de partie peut demander à la réalisation. */
+export interface BoardHandle {
+  /**
+   * Rejoue au ralenti la fléchette qui vient d'être lancée. `onImpact` part
+   * quand elle touche la cible ; la promesse se résout à la fin, ou quand le
+   * ralenti est coupé. Null si rien ne peut être rejoué.
+   */
+  replay: (onImpact: () => void) => Promise<void> | null
+  cut: () => void
+  ceremony: (kind: Ceremony | null, color?: string) => void
+}
 
 interface Board3DProps {
+  ref?: Ref<BoardHandle>
   /** Volée en cours (null = emplacement vide). */
   volley: (Dart | null)[]
   /** Dernière volée achevée : elle reste plantée un instant quand la main passe. */
@@ -31,12 +44,44 @@ const impactsOf = (darts: (Dart | null)[]): Impact[] =>
  * La cible 3D de l'écran de partie : le plateau en fond d'écran, et la zone
  * où l'on vise à la loupe. Three.js n'est chargé qu'ici, à l'usage.
  */
-export function Board3D({ volley, lastVolley, thrower, onThrow, onFail }: Board3DProps) {
+export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: Board3DProps) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const regionRef = useRef<HTMLDivElement>(null)
   const aimRef = useRef<HTMLParagraphElement>(null)
   const stageRef = useRef<Stage | null>(null)
   const [ready, setReady] = useState(false)
+  /** Le ralenti demandé, jusqu'à sa fin. */
+  const playbackRef = useRef<{
+    over: Promise<void>
+    finish: () => void
+    onImpact: () => void
+    running: boolean
+  }>(null)
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      replay: (onImpact) => {
+        const stage = stageRef.current
+        if (!stage || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
+        let finish = () => {}
+        const over = new Promise<void>((resolve) => {
+          finish = () => {
+            playbackRef.current = null
+            resolve()
+          }
+        })
+        playbackRef.current = { over, finish, onImpact, running: false }
+        setTimeout(() => {
+          if (!stage.replay()) finish()
+        }, REPLAY_DELAY_MS)
+        return over
+      },
+      cut: () => stageRef.current?.cutReplay(),
+      ceremony: (kind, color = '') => stageRef.current?.ceremony(kind, color),
+    }),
+    [],
+  )
 
   const handlers = useRef({ onThrow, onFail })
   useEffect(() => {
@@ -71,6 +116,17 @@ export function Board3D({ volley, lastVolley, thrower, onThrow, onFail }: Board3
             dart.sector === 0 ? 'Raté' : `${dartLabel(dart)} · ${dartValue(dart)} pts`
         },
         onPick: (impact) => handlers.current.onThrow(impact),
+        onHit: (dart) => {
+          // Au premier passage, l'écran de partie fait lui-même le bruit.
+          if (!playbackRef.current?.running) return
+          thock(dart.sector === 25 && dart.mult === 2 ? 'bull' : 'normal')
+          playbackRef.current.onImpact()
+        },
+        onReplay: (running) => {
+          if (!playbackRef.current) return
+          if (running) playbackRef.current.running = true
+          else playbackRef.current.finish()
+        },
         onLost: () => handlers.current.onFail(),
       })
       stageRef.current = stage
@@ -84,6 +140,7 @@ export function Board3D({ volley, lastVolley, thrower, onThrow, onFail }: Board3
       cancelled = true
       stage?.dispose()
       stageRef.current = null
+      playbackRef.current?.finish()
       setReady(false)
     }
   }, [])
@@ -101,7 +158,7 @@ export function Board3D({ volley, lastVolley, thrower, onThrow, onFail }: Board3
       return
     }
     const next = JSON.parse(scene) as Pick<Board3DProps, 'volley' | 'lastVolley' | 'thrower'>
-    const color = flightColor(next.thrower)
+    const color = playerColor(next.thrower)
     const settled = JSON.stringify(next.lastVolley)
     const first = settledRef.current === null
     const passed = !first && settledRef.current !== settled
@@ -119,12 +176,18 @@ export function Board3D({ volley, lastVolley, thrower, onThrow, onFail }: Board3
     }
 
     settlingRef.current = true
-    stage.show(impactsOf(next.lastVolley.darts), flightColor(next.lastVolley.player))
-    const timer = setTimeout(() => {
+    stage.show(impactsOf(next.lastVolley.darts), playerColor(next.lastVolley.player))
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      await playbackRef.current?.over
+      if (cancelled) return
       stage.show([], color)
       stage.handOver(color)
     }, SETTLE_MS)
-    return () => clearTimeout(timer)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
   }, [scene, ready])
 
   return (

@@ -20,6 +20,7 @@ export function setSoundsEnabled(on: boolean): void {
   localStorage.setItem(SOUND_KEY, on ? 'on' : 'off')
   if (!on) {
     stopSignature?.()
+    stopCrowd?.()
     if ('speechSynthesis' in window) window.speechSynthesis.cancel()
   }
   window.dispatchEvent(new Event(SOUND_EVENT))
@@ -105,6 +106,43 @@ export function fanfare(kind: 'perfect' | 'record'): void {
   })
 }
 
+/** Baisse un son jusqu'au silence (~400 ms), puis prévient. */
+function fadeOut(audio: HTMLAudioElement, onSilent: () => void): ReturnType<typeof setInterval> {
+  const fade = setInterval(() => {
+    audio.volume = Math.max(0, audio.volume - 0.1)
+    if (audio.volume > 0) return
+    clearInterval(fade)
+    onSilent()
+  }, 40)
+  return fade
+}
+
+/** Coupe net le public, s'il se fait entendre. */
+let stopCrowd: (() => void) | null = null
+let fadeCrowd: (() => void) | null = null
+
+/**
+ * Le vrai public (enregistrements CC0, voir public/sons), réservé aux grands
+ * moments : « cri » pour un coup d'éclat, « ovation » pour le vainqueur. Assez
+ * bas pour que l'annonceur reste compréhensible par-dessus.
+ */
+export function crowd(kind: 'cri' | 'ovation'): void {
+  if (!soundsEnabled()) return
+  stopCrowd?.()
+  const audio = new Audio(`/sons/foule-${kind}.mp3`)
+  audio.volume = 0.6
+  stopCrowd = () => audio.pause()
+  fadeCrowd = () => void fadeOut(audio, () => audio.pause())
+  void audio.play().catch(() => {})
+}
+
+/** Le silence se fait : public et signature s'effacent, l'annonceur se tait. */
+export function hush(): void {
+  fadeCrowd?.()
+  stopSignature?.()
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+}
+
 /** Durée maximale d'une signature de joueur : au-delà, fondu puis coupure. */
 const SIGNATURE_MAX_MS = 10_000
 
@@ -112,14 +150,14 @@ const SIGNATURE_MAX_MS = 10_000
 let stopSignature: (() => void) | null = null
 
 /**
- * Joue la signature MP3 d'un joueur (10 s max) et résout à la fin de la
+ * Joue la signature MP3 d'un joueur (10 s au plus, ou `maxMs`) et résout à la fin de la
  * lecture, pour enchaîner l'annonce vocale sans chevauchement. Une nouvelle
  * signature coupe la précédente. Résout immédiatement si le fichier ne charge
  * pas ou si la lecture est refusée : l'annonce qui suit ne doit jamais rester
  * bloquée. (Le respect du réglage « sons coupés » est à la charge de
  * l'appelant, pour que la pré-écoute depuis la page Joueurs reste audible.)
  */
-export function playSignature(url: string): Promise<void> {
+export function playSignature(url: string, maxMs = SIGNATURE_MAX_MS): Promise<void> {
   if (typeof window === 'undefined') return Promise.resolve()
   stopSignature?.()
   return new Promise((resolve) => {
@@ -137,12 +175,9 @@ export function playSignature(url: string): Promise<void> {
     }
     stopSignature = finish
     const cap = setTimeout(() => {
-      // Fondu de sortie (~400 ms) pour les fichiers plus longs que le plafond.
-      fade = setInterval(() => {
-        audio.volume = Math.max(0, audio.volume - 0.1)
-        if (audio.volume <= 0) finish()
-      }, 40)
-    }, SIGNATURE_MAX_MS)
+      // Fondu de sortie pour les fichiers plus longs que le plafond.
+      fade = fadeOut(audio, finish)
+    }, maxMs)
     audio.addEventListener('ended', finish)
     audio.addEventListener('error', finish)
     void audio.play().catch(finish)
