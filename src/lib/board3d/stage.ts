@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import { type FrameReport, frameReport } from '@/lib/frameStats'
-import { dartAt, type Impact } from '@/lib/realBoard'
+import { dartAt, FLIGHT_MS, type Impact } from '@/lib/realBoard'
 import { type Dart, dartValue } from '@/lib/scoring'
 import { createDartKit, type DartModel } from './dartModel'
 import { buildDecor } from './decor'
@@ -21,13 +21,19 @@ export interface BenchLine {
   replay: FrameReport | null
 }
 
-export interface StageEvents {
+export interface StageOptions {
+  /** Reçoit l'image, sur toute sa surface. */
+  container: HTMLElement
+  /** Zone réservée à la cible, où l'on vise ; le décor déborde tout autour. */
+  region: HTMLElement
+  /** Passe de lui-même au décor plus léger si l'image saccade. */
+  adaptive?: boolean
   /** Le segment sous le curseur, et où le nommer à l'écran. Null hors de la cible. */
   onAim: (dart: Dart | null, x: number, y: number) => void
   onPick: (impact: Impact) => void
   /** La pointe touche la cible. */
-  onHit: (impact: Impact) => void
-  onReplay: (running: boolean) => void
+  onHit?: (impact: Impact) => void
+  onReplay?: (running: boolean) => void
   /** Le pilote graphique a lâché la page. */
   onLost: () => void
 }
@@ -38,9 +44,13 @@ export interface Stage {
   /** Images par seconde sur la dernière seconde. */
   fps: () => number
   setLevel: (level: Level) => void
-  plant: (impact: Impact, color: string) => void
-  undo: () => void
-  clear: () => void
+  /**
+   * Met la cible dans cet état : les nouvelles fléchettes arrivent en vol
+   * (sauf `instant`), celles qui n'y sont plus sont retirées.
+   */
+  show: (impacts: Impact[], color: string, instant?: boolean) => void
+  /** La main passe : la caméra se décale puis revient de face, le plateau s'éclaire. */
+  handOver: (color: string) => void
   /** Rejoue la dernière fléchette plantée, façon réalisation TV. */
   replay: () => void
   bench: (onLevel: (level: Level) => void) => Promise<BenchLine[] | null>
@@ -58,13 +68,15 @@ interface PlantedDart {
 const FOV = 28
 /** Calque des fléchettes, que la loupe ne filme pas. */
 const DART_LAYER = 1
-/** Hauteur à garder dans le cadre : la cible, son cadre lumineux et une marge. */
-const FRAME_HEIGHT = 6.9
-/** La cible est un peu au-dessus du centre : le bandeau de score occupe le bas. */
-const FACE_Y = -0.34
+/** Diamètre à faire tenir dans la zone de la cible : le cadre lumineux et une marge. */
+const FRAME_SIZE = 5.65
 /** Inclinaison d'une fléchette plantée, empennage vers le haut. */
 const TILT = 0.34
-const FLIGHT_S = 0.2
+const FLIGHT_S = FLIGHT_MS / 1000
+/** Durée du retrait d'une fléchette. */
+const RETIRE_S = 0.3
+/** Durée du mouvement de caméra entre deux tours. */
+const HANDOVER_S = 1.2
 const WOBBLE_S = 0.7
 /** Au-delà de la cible, le curseur redevient une flèche ordinaire. */
 const LENS_REACH = 2.45
@@ -73,7 +85,14 @@ const REPLAY = { throwAt: 0.45, flight: 1.5, cut: 2.75, end: 4.5 }
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-export function createStage(container: HTMLElement, events: StageEvents): Stage {
+/** Le décor trop lourd pour ce poste reste écarté d'une partie à l'autre. */
+let rememberedLevel: Level = 'complet'
+
+const sameSpot = (a: Impact, b: Impact) =>
+  a.x === b.x && a.y === b.y && a.sector === b.sector && a.mult === b.mult
+
+export function createStage(options: StageOptions): Stage {
+  const { container, region } = options
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const renderer = new THREE.WebGLRenderer({
     antialias: true,
@@ -119,8 +138,8 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60)
   camera.layers.enable(DART_LAYER)
-  const facePosition = new THREE.Vector3(0, FACE_Y, 13)
-  const lookAt = new THREE.Vector3(0, FACE_Y, 0)
+  const facePosition = new THREE.Vector3(0, 0, 13)
+  const lookAt = new THREE.Vector3()
   const lens = createLens()
 
   const kit = createDartKit()
@@ -131,8 +150,11 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
   witness.pivot.visible = false
 
   const view = { width: 1, height: 1 }
+  /** Centre de la zone de la cible, en pixels. */
+  const focus = { x: 0.5, y: 0.5, size: 1 }
   let level: Level = 'complet'
   let darts: PlantedDart[] = []
+  let leaving: { dart: PlantedDart; start: number }[] = []
   let cursor: { x: number; y: number } | null = null
   let replayStart: number | null = null
   let sampler: number[] | null = null
@@ -151,13 +173,34 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
     renderer.setSize(view.width, view.height)
     lens.setPixelRatio(pixelRatio())
     camera.aspect = view.width / view.height
-    camera.updateProjectionMatrix()
-    const needed = Math.max(FRAME_HEIGHT, FRAME_HEIGHT / camera.aspect)
-    facePosition.z = needed / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))
+  }
+
+  /** Suit la zone de la cible dans la page : redimensionnement, défilement. */
+  function measureFocus() {
+    const frame = canvas.getBoundingClientRect()
+    const box = region.getBoundingClientRect()
+    focus.x = box.left - frame.left + box.width / 2
+    focus.y = box.top - frame.top + box.height / 2
+    focus.size = Math.max(1, Math.min(box.width, box.height))
+    const seen = (FRAME_SIZE * view.height) / focus.size
+    facePosition.z = seen / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2))
+  }
+
+  /** Décale l'image pour poser la cible au centre de sa zone (1) ou de l'écran (0). */
+  function frameOn(share: number) {
+    camera.setViewOffset(
+      view.width,
+      view.height,
+      (view.width / 2 - focus.x) * share,
+      (view.height / 2 - focus.y) * share,
+      view.width,
+      view.height,
+    )
   }
 
   function setLevel(next: Level) {
     level = next
+    recent.length = 0
     decor.extras.visible = level === 'complet'
     key.castShadow = level !== 'minimal'
     const size = level === 'complet' ? 2048 : 1024
@@ -188,7 +231,7 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
       y: Math.round((point.y / MM) * 10) / 10,
     }
     const dart = dartAt(mm.x, mm.y)
-    return dart && { dart, ...mm }
+    return dart && { ...dart, ...mm }
   }
 
   const local = (event: PointerEvent | MouseEvent) => {
@@ -207,26 +250,34 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
       endReplay()
       return
     }
-    const { x, y } = local(event)
+    // Le navigateur arrondit la position d'un clic au pixel : on garde celle du
+    // survol, pour compter exactement le segment que montre la loupe.
+    const { x, y } = cursor ?? local(event)
     const impact = impactAt(x, y)
-    if (impact) events.onPick(impact)
+    if (impact) options.onPick(impact)
   }
   const onContextLost = (event: Event) => {
     event.preventDefault()
-    if (!disposed) events.onLost()
+    if (!disposed) options.onLost()
   }
-  canvas.addEventListener('pointermove', onMove)
-  canvas.addEventListener('pointerleave', onLeave)
-  canvas.addEventListener('click', onClick)
+  region.addEventListener('pointermove', onMove)
+  region.addEventListener('pointerleave', onLeave)
+  region.addEventListener('click', onClick)
   canvas.addEventListener('webglcontextlost', onContextLost)
 
   /* ---------- Fléchettes ---------- */
 
-  function plant(impact: Impact, color: string) {
+  function plant(impact: Impact, color: string, instant = calm) {
     const model = kit.build(color, DART_LAYER, LENS_LAYER)
     model.mark.position.set(impact.x * MM, impact.y * MM, 0.02)
     scene.add(model.pivot, model.mark)
-    darts.push({ model, impact, start: now, duration: calm ? 0 : FLIGHT_S, landed: false })
+    darts.push({
+      model,
+      impact,
+      start: instant ? now - WOBBLE_S : now,
+      duration: instant ? 0 : FLIGHT_S,
+      landed: instant && !calm,
+    })
   }
 
   function remove(dart: PlantedDart) {
@@ -235,14 +286,51 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
     renderer.shadowMap.needsUpdate = true
   }
 
+  /** Retire une fléchette de la cible : elle repart d'où elle venait. */
+  function retire(dart: PlantedDart) {
+    dart.model.mark.visible = false
+    if (calm) remove(dart)
+    else leaving.push({ dart, start: now })
+  }
+
+  function moveLeaving() {
+    for (const { dart, start } of leaving) {
+      const t = (now - start) / RETIRE_S
+      const { pivot } = dart.model
+      pivot.visible = true
+      pivot.position.set(dart.impact.x * MM, dart.impact.y * MM - t * t * 2.2, t * t * 9)
+      if (t >= 1) remove(dart)
+    }
+    leaving = leaving.filter(({ start }) => now - start < RETIRE_S)
+    if (leaving.length > 0) renderer.shadowMap.needsUpdate = true
+  }
+
+  function show(impacts: Impact[], color: string, instant = false) {
+    endReplay()
+    const missing = [...impacts]
+    const kept: PlantedDart[] = []
+    for (const planted of darts) {
+      const i = missing.findIndex((impact) => sameSpot(impact, planted.impact))
+      if (i === -1) retire(planted)
+      else {
+        missing.splice(i, 1)
+        kept.push(planted)
+      }
+    }
+    darts = kept
+    // Une fléchette arrive : la caméra est aussitôt de face.
+    if (missing.length > 0) handOverStart = null
+    for (const impact of missing) plant(impact, color, instant || calm)
+  }
+
   function land(entry: PlantedDart) {
     entry.landed = true
-    const { dart } = entry.impact
+    const dart = entry.impact
     if (dart.sector !== 0) {
       const color = dart.sector === 25 || dart.mult === 3 ? '#ffd23f' : '#5f7dff'
       decor.pulse(color, Math.min(1.2, 0.3 + dartValue(dart) / 60), now)
     }
-    if (!benching) events.onHit(entry.impact)
+    if (!benching) options.onHit?.(entry.impact)
   }
 
   function moveDart(entry: PlantedDart) {
@@ -283,7 +371,7 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
     last.duration = REPLAY.flight
     last.landed = false
     decor.cheerUntil(now + REPLAY.end + 1)
-    if (!benching) events.onReplay(true)
+    if (!benching) options.onReplay?.(true)
   }
 
   function endReplay() {
@@ -298,14 +386,17 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
       last.landed = true
       renderer.shadowMap.needsUpdate = true
     }
-    if (!benching) events.onReplay(false)
+    if (!benching) options.onReplay?.(false)
   }
 
+  let handOverStart: number | null = null
   const from = new THREE.Vector3()
   const to = new THREE.Vector3()
   function moveCamera() {
+    measureFocus()
     camera.position.copy(facePosition)
-    lookAt.set(0, FACE_Y, 0)
+    lookAt.set(0, 0, 0)
+    let framing = 1
     const last = darts.at(-1)
     if (replayStart !== null && last) {
       const t = now - replayStart
@@ -316,6 +407,7 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
       else if (t < REPLAY.cut) {
         // Plan serré de côté, qui se rapproche pendant le vol.
         const k = THREE.MathUtils.smoothstep(t, 0, REPLAY.cut)
+        framing = 0
         from.set(x + side * 4.4, y - 1.7, 5.4)
         to.set(x + side * 2.3, y - 0.55, 2.7)
         camera.position.lerpVectors(from, to, k)
@@ -325,8 +417,18 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
         const k = THREE.MathUtils.smootherstep(t, REPLAY.cut, REPLAY.end)
         from.set(side * 5.2, -0.9, facePosition.z * 1.18)
         camera.position.lerpVectors(from, facePosition, k)
+        framing = k
+      }
+    } else if (handOverStart !== null) {
+      const t = (now - handOverStart) / HANDOVER_S
+      if (t >= 1) handOverStart = null
+      else {
+        const swing = Math.sin(Math.PI * THREE.MathUtils.smootherstep(t, 0, 1))
+        camera.position.x += swing * 2.6
+        camera.position.z += swing * 1.2
       }
     }
+    frameOn(framing)
     camera.lookAt(lookAt)
     camera.updateMatrixWorld()
   }
@@ -337,26 +439,40 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
   function aim() {
     if (autopilotStart !== null) {
       const t = now - autopilotStart
-      const reach = Math.min(view.width, view.height) * 0.3
+      const reach = focus.size * 0.36
       cursor = {
-        x: view.width / 2 + Math.sin(t * 2.3) * reach,
-        y: view.height * 0.45 + Math.sin(t * 3.1) * reach,
+        x: focus.x + Math.sin(t * 2.3) * reach,
+        y: focus.y + Math.sin(t * 3.1) * reach,
       }
     }
     const point = cursor && replayStart === null ? onBoard(cursor.x, cursor.y) : null
     const lensOn = point !== null && Math.hypot(point.x, point.y) < LENS_REACH
-    const dart = lensOn && cursor ? (impactAt(cursor.x, cursor.y)?.dart ?? null) : null
+    const dart = lensOn && cursor ? impactAt(cursor.x, cursor.y) : null
     face.highlight(dart)
-    canvas.style.cursor = lensOn ? 'none' : ''
+    region.style.cursor = lensOn ? 'none' : ''
     if (!benching) {
       const aimed =
         dart && cursor ? `${dart.sector}:${dart.mult}:${cursor.x}:${cursor.y}` : 'dehors'
       if (aimed !== aimedKey) {
         aimedKey = aimed
-        events.onAim(dart, cursor?.x ?? 0, (cursor?.y ?? 0) + LENS_SIZE / 2)
+        options.onAim(dart, cursor?.x ?? 0, (cursor?.y ?? 0) + LENS_SIZE / 2)
       }
     }
     return lensOn ? cursor : null
+  }
+
+  let watched: number[] = []
+  /** Toutes les quatre secondes environ, allège le décor si l'image saccade. */
+  function adapt(delta: number) {
+    watched.push(delta)
+    if (watched.length < 240) return
+    // Les premières images d'un décor comptent le chargement : on les ignore.
+    const report = frameReport(watched.slice(60))
+    watched = []
+    const lighter = LEVELS[LEVELS.indexOf(level) + 1]
+    if (report?.smoothness !== 'saccadé' || !lighter) return
+    rememberedLevel = lighter
+    setLevel(lighter)
   }
 
   renderer.setAnimationLoop((time: number) => {
@@ -367,10 +483,12 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
       sampler?.push(delta)
       recent.push(delta)
       if (recent.length > 60) recent.shift()
+      if (options.adaptive) adapt(delta)
     }
 
     moveCamera()
     for (const entry of darts) moveDart(entry)
+    moveLeaving()
     decor.update(now)
     const lensAt = aim()
 
@@ -387,7 +505,9 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
   function clear() {
     endReplay()
     for (const dart of darts) remove(dart)
+    for (const { dart } of leaving) remove(dart)
     darts = []
+    leaving = []
   }
 
   /** Déroule la même scène dans les trois réglages. Null si la page a été masquée. */
@@ -399,7 +519,7 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
     }
     document.addEventListener('visibilitychange', onHidden)
     benching = true
-    events.onAim(null, 0, 0)
+    options.onAim(null, 0, 0)
     const lines: BenchLine[] = []
     for (const tested of LEVELS) {
       if (interrupted || disposed) break
@@ -413,7 +533,7 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
       for (const x of [-12, 0, 12]) {
         await wait(700)
         if (disposed) return null
-        plant({ dart: { sector: 20, mult: 3 }, x, y: 103 }, '#ffd23f')
+        plant({ sector: 20, mult: 3, x, y: 103 }, '#ffd23f')
       }
       await wait(1200)
       const aiming = frameReport(sampler)
@@ -437,7 +557,7 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
 
   const observer = new ResizeObserver(resize)
   observer.observe(container)
-  setLevel('complet')
+  setLevel(options.adaptive ? rememberedLevel : 'complet')
 
   return {
     gpu,
@@ -447,13 +567,11 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
       return Math.round(1000 / (recent.reduce((sum, d) => sum + d, 0) / recent.length))
     },
     setLevel,
-    plant,
-    undo: () => {
-      endReplay()
-      const last = darts.pop()
-      if (last) remove(last)
+    show,
+    handOver: (color) => {
+      if (!calm) handOverStart = now
+      decor.pulse(color, 0.55, now)
     },
-    clear,
     replay: startReplay,
     bench,
     dispose: () => {
@@ -476,6 +594,10 @@ export function createStage(container: HTMLElement, events: StageEvents): Stage 
       })
       renderer.dispose()
       renderer.forceContextLoss()
+      region.removeEventListener('pointermove', onMove)
+      region.removeEventListener('pointerleave', onLeave)
+      region.removeEventListener('click', onClick)
+      region.style.cursor = ''
       canvas.remove()
     },
   }

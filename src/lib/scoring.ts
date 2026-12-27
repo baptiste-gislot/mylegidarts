@@ -4,6 +4,13 @@ export interface Dart {
   /** 1–20, 25 pour le bull, 0 pour une fléchette ratée */
   sector: number
   mult: Mult
+  /**
+   * Point d'impact en millimètres depuis le centre (y vers le haut), quand la
+   * fléchette a été saisie sur la cible 3D. Absent au pavé, pour un raté au mur
+   * et dans les parties d'avant décembre 2026.
+   */
+  x?: number
+  y?: number
 }
 
 export const DARTS_PER_VOLLEY = 3

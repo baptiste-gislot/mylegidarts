@@ -128,6 +128,8 @@ export function TurnGameScorer({
 
       <DartInput
         volley={[0, 1, 2].map((i) => replay.volley[i] ?? null)}
+        lastVolley={replay.lastVolley}
+        thrower={current}
         onThrow={onThrow}
         onUndo={onUndo}
         undoDisabled={undoDisabled}

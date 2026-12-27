@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { SECTOR_STEP } from './boardGeometry'
 import { BOARD_SECTORS } from './heatmap'
-import { BOARD_MM, dartAt } from './realBoard'
+import { BOARD_MM, dartAt, impactOf } from './realBoard'
+import type { Mult } from './scoring'
 
 /** Le point de rayon r au milieu du secteur d'indice i. */
 const at = (r: number, i: number) =>
@@ -38,5 +39,35 @@ describe('dartAt', () => {
   it('compte la couronne des numéros comme un raté, et ignore l’extérieur', () => {
     expect(dartAt(0, BOARD_MM.doubleOut + 1)).toEqual({ sector: 0, mult: 1 })
     expect(dartAt(0, BOARD_MM.edge + 1)).toBeNull()
+  })
+})
+
+describe('impactOf', () => {
+  it('garde l’impact saisi', () => {
+    expect(impactOf({ sector: 20, mult: 3, x: -4, y: 103 })).toEqual({
+      sector: 20,
+      mult: 3,
+      x: -4,
+      y: 103,
+    })
+  })
+
+  it('place une fléchette sans impact au milieu de son segment, sur toute la cible', () => {
+    for (const sector of [...BOARD_SECTORS, 25]) {
+      for (const mult of (sector === 25 ? [1, 2] : [1, 2, 3]) as Mult[]) {
+        const impact = impactOf({ sector, mult })!
+        expect(dartAt(impact.x, impact.y)).toEqual({ sector, mult })
+      }
+    }
+  })
+
+  it('replace la fléchette quand un pouvoir a changé son segment', () => {
+    const moved = impactOf({ sector: 1, mult: 3, x: -4, y: 103 })!
+    expect(dartAt(moved.x, moved.y)).toEqual({ sector: 1, mult: 3 })
+  })
+
+  it('dessine un raté sur la couronne, pas un raté au mur', () => {
+    expect(impactOf({ sector: 0, mult: 1, x: 0, y: 200 })).toMatchObject({ x: 0, y: 200 })
+    expect(impactOf({ sector: 0, mult: 1 })).toBeNull()
   })
 })

@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { DartInput } from '@/components/DartInput'
+import { DartInput, preloadBoard } from '@/components/DartInput'
 import { useDialog } from '@/components/Dialog'
 import { LastVolley } from '@/components/LastVolley'
 import { RollingNumber } from '@/components/RollingNumber'
@@ -47,6 +47,7 @@ import {
   virageOptions,
 } from '@/lib/powers'
 import { shuffle } from '@/lib/random'
+import { FLIGHT_MS } from '@/lib/realBoard'
 import {
   DARTS_PER_SESSION,
   DARTS_PER_VOLLEY,
@@ -88,6 +89,15 @@ interface Announcement {
   lead?: string
   signature?: string | null
   relay?: string
+}
+
+/** Le bruit de l'impact ; sur la cible 3D, il attend que la fléchette arrive. */
+function hitFeedback(dart: Dart) {
+  const kind =
+    dart.sector === 0 ? 'miss' : dart.sector === 25 && dart.mult === 2 ? 'bull' : 'normal'
+  if (dart.x === undefined) thock(kind)
+  else setTimeout(() => thock(kind), FLIGHT_MS)
+  vibrate(12)
 }
 
 const SECTORS = Array.from({ length: 20 }, (_, i) => i + 1)
@@ -246,6 +256,8 @@ export default function TirerPage() {
     const timer = setTimeout(() => setFlash(null), 1800)
     return () => clearTimeout(timer)
   }, [flash])
+
+  useEffect(preloadBoard, [])
 
   // Reprend une session interrompue (changement d'onglet, rechargement).
   useEffect(() => {
@@ -777,8 +789,7 @@ export default function TirerPage() {
 
   function throwPowersDart(dart: Dart) {
     if (powersReplay === null || assignments === null || powersReplay.finished) return
-    thock(dart.sector === 0 ? 'miss' : dart.sector === 25 && dart.mult === 2 ? 'bull' : 'normal')
-    vibrate(12)
+    hitFeedback(dart)
     const nextJournal: MatchEvent[] = [...journal, { kind: 'dart', dart }]
     const after = replayPowers(order.length, assignments, nextJournal)
     setJournal(nextJournal)
@@ -847,8 +858,7 @@ export default function TirerPage() {
   function throwTurnDart(dart: Dart) {
     if (turnGame === null || turnSetup === null || turnReplay === null || turnReplay.finished)
       return
-    thock(dart.sector === 0 ? 'miss' : dart.sector === 25 && dart.mult === 2 ? 'bull' : 'normal')
-    vibrate(12)
+    hitFeedback(dart)
     const next = [...turnJournal, dart]
     const after = TURN_GAMES[turnGame].replay(order.length, turnSetup, next)
     setTurnJournal(next)
@@ -894,8 +904,7 @@ export default function TirerPage() {
       return
     }
     if (finished) return
-    thock(dart.sector === 0 ? 'miss' : dart.sector === 25 && dart.mult === 2 ? 'bull' : 'normal')
-    vibrate(12)
+    hitFeedback(dart)
 
     if (gameMode === '301') {
       const own = [...currentDarts, dart]
@@ -1868,6 +1877,8 @@ export default function TirerPage() {
             ? activeTurn.darts
             : Array.from({ length: slotCount }, (_, i) => currentVolley[i] ?? null)
         }
+        lastVolley={previousVolley}
+        thrower={currentPlayerIndex}
         onThrow={throwDart}
         onUndo={undo}
         undoDisabled={

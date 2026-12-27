@@ -79,6 +79,8 @@ export function createLens(): Lens {
   return {
     capture: (renderer, scene, camera, cursor, view) => {
       const span = LENS_SIZE / LENS_ZOOM
+      // Le cadrage principal peut être décalé : la loupe part du même décalage.
+      const shift = { x: camera.view?.offsetX ?? 0, y: camera.view?.offsetY ?? 0 }
       eye.copy(camera, false)
       // Sans les fléchettes plantées, qui cacheraient ce qu'on vise : une pastille
       // marque leur impact.
@@ -87,8 +89,8 @@ export function createLens(): Lens {
       eye.setViewOffset(
         view.width,
         view.height,
-        cursor.x - span / 2,
-        cursor.y - span / 2,
+        shift.x + cursor.x - span / 2,
+        shift.y + cursor.y - span / 2,
         span,
         span,
       )

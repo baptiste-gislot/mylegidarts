@@ -30,6 +30,7 @@ type Throw = Impact | null
  */
 export default function Cible3DPage() {
   const plateauRef = useRef<HTMLDivElement>(null)
+  const regionRef = useRef<HTMLDivElement>(null)
   const aimRef = useRef<HTMLParagraphElement>(null)
   const stageRef = useRef<Stage | null>(null)
   const throwsRef = useRef<Throw[]>([])
@@ -46,19 +47,21 @@ export default function Cible3DPage() {
   function record(next: Throw[]) {
     throwsRef.current = next
     setThrows(next)
+    stageRef.current?.show(
+      next.flatMap((entry) => entry ?? []),
+      FLIGHT_COLOR,
+    )
   }
 
   /** Ajoute un lancer ; une volée pleine se retire de la cible au lancer suivant. */
   function addThrow(entry: Throw) {
     const full = throwsRef.current.length === DARTS_PER_VOLLEY
-    if (full) stageRef.current?.clear()
-    if (entry) stageRef.current?.plant(entry, FLIGHT_COLOR)
-    else thock('miss')
+    if (full) stageRef.current?.show([], FLIGHT_COLOR)
+    if (!entry) thock('miss')
     record([...(full ? [] : throwsRef.current), entry])
   }
 
   function undo() {
-    if (throwsRef.current.at(-1)) stageRef.current?.undo()
     record(throwsRef.current.slice(0, -1))
   }
 
@@ -69,7 +72,8 @@ export default function Cible3DPage() {
 
   useEffect(() => {
     const container = plateauRef.current
-    if (!container) return
+    const region = regionRef.current
+    if (!container || !region) return
     let cancelled = false
     let stage: Stage | null = null
     let encore: ReturnType<typeof setTimeout>
@@ -82,7 +86,9 @@ export default function Cible3DPage() {
       ])
       if (cancelled) return
       try {
-        stage = createStage(container, {
+        stage = createStage({
+          container,
+          region,
           onAim: (dart, x, y) => {
             const label = aimRef.current
             if (!label) return
@@ -93,7 +99,7 @@ export default function Cible3DPage() {
               dart.sector === 0 ? 'Raté' : `${dartLabel(dart)} · ${dartValue(dart)} pts`
           },
           onPick: (impact) => addThrowRef.current(impact),
-          onHit: ({ dart }) => {
+          onHit: (dart) => {
             thock(
               dart.sector === 0
                 ? 'miss'
@@ -101,7 +107,7 @@ export default function Cible3DPage() {
                   ? 'bull'
                   : 'normal',
             )
-            const volley = throwsRef.current.flatMap((entry) => (entry ? [entry.dart] : []))
+            const volley = throwsRef.current.flatMap((entry) => entry ?? [])
             if (sessionTotal(volley) === PERFECT_VOLLEY && !replayed) {
               replayed = true
               encore = setTimeout(() => stage?.replay(), 500)
@@ -149,7 +155,7 @@ export default function Cible3DPage() {
     setReport(lines ?? 'interrompu')
   }
 
-  const total = sessionTotal(throws.flatMap((entry) => (entry ? [entry.dart] : [])))
+  const total = sessionTotal(throws.flatMap((entry) => entry ?? []))
   const busy = benchLevel !== null
   const ready = status === 'prête'
   const software = SOFTWARE_GPU.test(machine.gpu)
@@ -157,6 +163,7 @@ export default function Cible3DPage() {
   return (
     <div className="plateau">
       <div ref={plateauRef} className="plateau__scene" />
+      <div ref={regionRef} className="plateau__region" />
       <p ref={aimRef} className="plateau__aim" hidden />
 
       {status === 'chargement' && <p className="plateau__notice">Le plateau s’allume…</p>}
@@ -213,7 +220,7 @@ export default function Cible3DPage() {
               const entry = throws[i]
               return (
                 <li key={i} className={entry === undefined ? undefined : 'plateau__slot--on'}>
-                  {entry === undefined ? i + 1 : entry ? dartLabel(entry.dart) : '✕'}
+                  {entry === undefined ? i + 1 : entry ? dartLabel(entry) : '✕'}
                 </li>
               )
             })}

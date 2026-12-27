@@ -15,6 +15,12 @@
   inset: 0;
 }
 
+/* La cible tient entre le haut de l'écran et le bandeau de score. */
+.plateau__region {
+  position: absolute;
+  inset: 24px 0 114px;
+}
+
 .plateau__scene canvas {
   display: block;
 }

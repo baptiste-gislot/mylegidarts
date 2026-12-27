@@ -14,9 +14,11 @@ export const BOARD_MM = {
   edge: 225.5,
 } as const
 
-/** Un impact : le segment touché et sa position, en millimètres depuis le centre (y vers le haut). */
-export interface Impact {
-  dart: Dart
+/** Durée du vol d'une fléchette sur la cible 3D, du clic à l'impact. */
+export const FLIGHT_MS = 200
+
+/** Une fléchette dont on connaît le point d'impact. */
+export interface Impact extends Dart {
   x: number
   y: number
 }
@@ -38,4 +40,29 @@ export function dartAt(x: number, y: number): Dart | null {
   if (r > BOARD_MM.tripleIn && r <= BOARD_MM.tripleOut) mult = 3
   else if (r > BOARD_MM.doubleIn) mult = 2
   return { sector: BOARD_SECTORS[index], mult }
+}
+
+/**
+ * Où dessiner une fléchette sur la cible. À défaut d'impact saisi (ou si un
+ * pouvoir a changé son segment depuis), elle se plante au milieu du segment.
+ * Null pour un raté au mur : il n'y a rien à dessiner.
+ */
+export function impactOf(dart: Dart): Impact | null {
+  const { sector, mult, x, y } = dart
+  if (x !== undefined && y !== undefined) {
+    const touched = dartAt(x, y)
+    if (touched?.sector === sector && touched.mult === mult) return { sector, mult, x, y }
+  }
+  if (sector === 0) return null
+  if (sector === 25) {
+    return { sector, mult, x: 0, y: mult === 2 ? 0 : (BOARD_MM.bullseye + BOARD_MM.bull) / 2 }
+  }
+  const radius =
+    mult === 3
+      ? (BOARD_MM.tripleIn + BOARD_MM.tripleOut) / 2
+      : mult === 2
+        ? (BOARD_MM.doubleIn + BOARD_MM.doubleOut) / 2
+        : (BOARD_MM.tripleOut + BOARD_MM.doubleIn) / 2
+  const angle = (BOARD_SECTORS as readonly number[]).indexOf(sector) * SECTOR_STEP
+  return { sector, mult, x: radius * Math.sin(angle), y: radius * Math.cos(angle) }
 }

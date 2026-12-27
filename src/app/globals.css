@@ -1180,146 +1180,16 @@ button.board__row {
   font-size: var(--fs-body);
 }
 
-/* ---------- Saisie : cible ou pavé selon le pointeur ---------- */
+/* ---------- Saisie : cible 3D ou pavé selon le poste ---------- */
 
 .dart-input__board {
   display: none;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .dart-input__board {
-    display: flex;
-    flex-direction: column;
-    gap: var(--sp-3);
-  }
-
-  .dart-input .dart-input__pad {
-    display: none;
-  }
 }
 
 .dart-extras {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: var(--sp-2);
-}
-
-.dartboard {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.dartboard svg {
-  display: block;
-  width: min(100%, calc(100dvh - 260px));
-}
-
-/* En partie, sans en-tête ni onglets, la cible prend toute la hauteur. */
-.app:has(.scorer) .dartboard svg {
-  width: min(100%, calc(100dvh - 170px));
-  min-width: 320px;
-  height: auto;
-  user-select: none;
-}
-
-/* Ce qu'on vise, annoncé comme une incrustation au-dessus de la cible. */
-/* Hauteur fixe : passer de la consigne au segment visé ne déplace pas la cible. */
-.dartboard__aim {
-  height: 34px;
-  display: flex;
-  align-items: center;
-  font-size: var(--fs-body);
-  line-height: 1;
-  color: var(--text-dim);
-  font-variant-numeric: tabular-nums;
-}
-
-.dartboard__aim strong {
-  margin-right: 6px;
-  font-family: var(--font-display-stack);
-  font-weight: 800;
-  font-size: var(--fs-headline);
-  color: var(--gold);
-}
-
-.dartboard__rim {
-  fill: #070b1f;
-}
-
-.dartboard__num {
-  fill: var(--text);
-  font-family: var(--font-display-stack);
-  font-weight: 700;
-  font-size: 24px;
-  text-anchor: middle;
-  dominant-baseline: central;
-  pointer-events: none;
-}
-
-.dartboard-seg {
-  cursor: pointer;
-  stroke: #070b1f;
-  stroke-width: 1.5;
-  transition: filter 80ms ease-out;
-}
-
-.dartboard-seg--dark {
-  fill: #161a24;
-}
-
-.dartboard-seg--light {
-  fill: #e9e1c8;
-}
-
-.dartboard-seg--t-dark,
-.dartboard-seg--d-dark,
-.dartboard-seg--bull50 {
-  fill: var(--red);
-}
-
-.dartboard-seg--t-light,
-.dartboard-seg--d-light,
-.dartboard-seg--bull25 {
-  fill: var(--green);
-}
-
-/* Survol : le segment s'éclaire et se cerne de jaune — on sait ce qu'on clique. */
-.dartboard-seg:hover {
-  filter: brightness(1.35);
-  stroke: var(--gold);
-  stroke-width: 4;
-  paint-order: stroke;
-}
-
-.dartboard-seg:active {
-  filter: brightness(1.8);
-  transition-duration: 0ms;
-}
-
-.dartboard-seg--hit {
-  stroke: var(--gold);
-  stroke-width: 3;
-}
-
-.dartboard__mark {
-  pointer-events: none;
-}
-
-.dartboard__mark circle {
-  fill: var(--gold);
-  stroke: #070b1f;
-  stroke-width: 2;
-}
-
-.dartboard__mark text {
-  fill: var(--bg);
-  font-family: var(--font-display-stack);
-  font-weight: 800;
-  font-size: 18px;
-  text-anchor: middle;
-  dominant-baseline: central;
 }
 
 .dart-input__pad {
@@ -2728,13 +2598,6 @@ a.live-banner:active {
     animation: thrower-in var(--dur-spring) var(--ease-spring);
   }
 
-  /* La fléchette se pose : la marque tombe sur son segment. */
-  .dartboard__mark {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: mark-in 320ms var(--ease-spring);
-  }
-
   /* Ce qu'elle vaut s'inscrit dans sa case. */
   .slot__label {
     animation: slot-in 260ms var(--ease-spring);
@@ -2745,13 +2608,6 @@ a.live-banner:active {
   from {
     clip-path: polygon(0 0, 0 0, calc(0% - var(--bevel)) 100%, 0 100%);
     transform: translateX(-12px);
-  }
-}
-
-@keyframes mark-in {
-  from {
-    opacity: 0;
-    transform: scale(1.8);
   }
 }
 
@@ -4582,6 +4438,155 @@ html:has(.attente) {
 
   .install-banner {
     display: none;
+  }
+}
+
+/* ---------- Plateau de partie ----------
+   Sur un poste à souris, la cible 3D et son décor remplissent l'écran ; le
+   tableau de scores se pose par-dessus, à gauche. Même critère que DESK dans
+   DartInput. Sans 3D (.dart-input--pad), l'écran de partie reste au pavé. */
+
+.board3d__scene {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: #060a1c;
+}
+
+/* Le décor s'assombrit sous les scores, sans panneau opaque. */
+.board3d__scene::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(6, 10, 28, 0.94) 0,
+    rgba(6, 10, 28, 0.78) calc(var(--hud) * 0.8),
+    transparent calc(var(--hud) + 140px)
+  );
+}
+
+.board3d__scene canvas {
+  display: block;
+}
+
+.board3d__region {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  user-select: none;
+}
+
+.board3d__loading {
+  color: var(--text-dim);
+}
+
+/* Ce qu'on vise, sous la loupe. */
+.board3d__aim {
+  position: fixed;
+  top: 6px;
+  left: 0;
+  z-index: 2;
+  padding: 3px 12px 1px;
+  background: var(--gold);
+  color: var(--bg);
+  font-family: var(--font-display-stack);
+  font-weight: 800;
+  font-size: var(--fs-title);
+  line-height: 1.15;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  body:has(.dart-input:not(.dart-input--pad)) {
+    --hud: clamp(340px, 30vw, 520px);
+    --edge: clamp(20px, 2.6vw, 48px);
+  }
+
+  .app:has(.dart-input:not(.dart-input--pad)) {
+    max-width: none;
+    padding: var(--edge);
+  }
+
+  .scorer:has(> .dart-input:not(.dart-input--pad)) {
+    grid-template-columns: var(--hud) minmax(0, 1fr);
+    column-gap: var(--edge);
+  }
+
+  /* Le décor vit dans la saisie, qui est collante : les scores passent devant. */
+  .scorer:has(> .dart-input:not(.dart-input--pad)) > :not(.dart-input) {
+    position: relative;
+    z-index: 1;
+  }
+
+  .dart-input:not(.dart-input--pad) {
+    position: sticky;
+    top: var(--edge);
+    height: calc(100dvh - var(--edge) * 2);
+  }
+
+  .dart-input:not(.dart-input--pad) .dart-input__board {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+  }
+
+  .dart-input:not(.dart-input--pad) .dart-input__pad {
+    display: none;
+  }
+
+  /* Raté et Annuler sous la cible, à portée de souris. */
+  .dart-input__board .dart-extras {
+    width: min(100%, 420px);
+    margin-inline: auto;
+  }
+
+  .dart-input__board .key {
+    background: rgba(28, 39, 88, 0.9);
+    color: var(--text);
+  }
+
+  .dart-input__board .key:hover:not(:disabled) {
+    background: #2a3878;
+  }
+
+  /* Un tableau de retransmission : on lit le joueur et les scores de loin. */
+  .scorer:has(> .dart-input:not(.dart-input--pad)) {
+    .scorer__thrower {
+      font-size: var(--fs-display);
+    }
+
+    .scorer__volley {
+      font-size: var(--fs-body);
+      color: var(--text);
+    }
+
+    .slot__label {
+      font-size: var(--fs-display);
+    }
+
+    .scoreboard__row {
+      padding-block: 10px;
+    }
+
+    .scoreboard__name {
+      font-size: var(--fs-title);
+    }
+
+    .scoreboard__row--active .scoreboard__score {
+      font-size: var(--fs-display);
+    }
+  }
+
+  /* Les commentaires restent dans la colonne des scores, loin de la cible. */
+  body:has(.dart-input:not(.dart-input--pad)) .toasts {
+    left: var(--edge);
+    bottom: var(--edge);
+    width: var(--hud);
   }
 }
 
