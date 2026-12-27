@@ -13,7 +13,7 @@ import { MM } from './units'
 export const LEVELS = ['complet', 'allégé', 'minimal'] as const
 export type Level = (typeof LEVELS)[number]
 
-export type Ceremony = 'sacre' | 'pique'
+export type Ceremony = 'entree' | 'sacre' | 'pique'
 
 export interface BenchLine {
   level: Level
@@ -30,6 +30,8 @@ export interface StageOptions {
   region: HTMLElement
   /** Passe de lui-même au décor plus léger si l'image saccade. */
   adaptive?: boolean
+  /** Décor d'attente : la caméra flâne d'un plan à l'autre, à cadence réduite. */
+  ambient?: boolean
   /** Le segment sous le curseur, et où le nommer à l'écran. Null hors de la cible. */
   onAim: (dart: Dart | null, x: number, y: number) => void
   onPick: (impact: Impact) => void
@@ -58,10 +60,14 @@ export interface Stage {
   /** Rend l'image à la partie avant la fin du ralenti. */
   cutReplay: () => void
   /**
-   * La fin de partie : « sacre » tourne autour de la cible dans la couleur du
-   * vainqueur, « pique » cadre une fléchette du dernier qui se décroche.
+   * Les temps forts : « entree » traverse la salle éteinte jusqu'à la cible, qui
+   * s'allume et finit de face, prête à jouer ; « sacre » tourne autour de la cible
+   * dans la couleur du vainqueur ; « pique » cadre une fléchette du dernier qui se
+   * décroche.
    */
   ceremony: (kind: Ceremony | null, color: string) => void
+  /** Passe au plan suivant du décor d'attente. */
+  shot: (index: number) => void
   bench: (onLevel: (level: Level) => void) => Promise<BenchLine[] | null>
   dispose: () => void
 }
@@ -89,6 +95,26 @@ const HANDOVER_S = 1.2
 const WOBBLE_S = 0.7
 /** Au-delà de la cible, le curseur redevient une flèche ordinaire. */
 const LENS_REACH = 2.45
+
+/** Éclairage du plateau : le projecteur de la cible et la lumière de la salle. */
+const KEY_LIGHT = 3.4
+const ROOM_LIGHT = 0.42
+
+/** L'entrée d'un joueur : durée de la traversée, et moment où la cible s'allume. */
+const ENTRANCE_S = 4
+const ENTRANCE_LIT = [2.3, 3.3] as const
+
+/** Les plans du décor d'attente : de et vers où dérive la caméra, et ce qu'elle regarde. */
+type Point = [x: number, y: number, z: number]
+const SHOTS: { from: Point; to: Point; look: Point }[] = [
+  { from: [-4.6, -0.9, 11], to: [-1.4, 0.2, 10], look: [0, 0, 0] },
+  { from: [3.4, -0.4, 5.8], to: [2.2, 0.5, 4.6], look: [0, 0.75, 0] },
+  { from: [4.8, -1.5, 9.4], to: [2.4, -1, 11.4], look: [0, 0, 0] },
+  { from: [-3.2, 2, 5.6], to: [-2, 1.3, 6.4], look: [0, 0.4, 0] },
+]
+const SHOT_S = 14
+/** Une image toutes les 30 ms au plus en attente : le poste y passe des heures. */
+const AMBIENT_FRAME_S = 0.03
 
 /** Durée du mouvement de caméra du sacre, et intervalle entre deux ondes de lumière. */
 const CROWN_S = 9
@@ -133,9 +159,9 @@ export function createStage(options: StageOptions): Stage {
   room.dispose()
   pmrem.dispose()
   scene.environment = environment.texture
-  scene.environmentIntensity = 0.42
+  scene.environmentIntensity = ROOM_LIGHT
 
-  const key = new THREE.SpotLight('#fff3da', 3.4, 0, 0.36, 0.5, 0)
+  const key = new THREE.SpotLight('#fff3da', KEY_LIGHT, 0, 0.36, 0.5, 0)
   key.position.set(-2.8, 5, 9.5)
   key.castShadow = true
   key.shadow.mapSize.set(2048, 2048)
@@ -416,11 +442,18 @@ export function createStage(options: StageOptions): Stage {
   let finale: { kind: Ceremony; color: string; start: number; pulsed: number } | null = null
   let slipping: PlantedDart | null = null
 
+  /** Allume la cible, de la pénombre (0) au plein feu (1). */
+  function light(share: number) {
+    key.intensity = KEY_LIGHT * THREE.MathUtils.lerp(0.04, 1, share)
+    scene.environmentIntensity = ROOM_LIGHT * THREE.MathUtils.lerp(0.25, 1, share)
+  }
+
   function ceremony(kind: Ceremony | null, color: string) {
     endReplay()
     if (slipping) remove(slipping)
     slipping = null
     finale = kind && { kind, color, start: now, pulsed: Number.NEGATIVE_INFINITY }
+    light(1)
     if (kind !== 'pique') return
     decor.cheerUntil(now)
     const model = kit.build(color, DART_LAYER, LENS_LAYER)
@@ -432,9 +465,20 @@ export function createStage(options: StageOptions): Stage {
     darts = []
   }
 
-  /** Ondes de lumière du sacre, chute de la fléchette pour la pique. */
+  /** Ondes de lumière de l'entrée et du sacre, chute de la fléchette pour la pique. */
   function moveCeremony() {
     if (!finale) return
+    if (finale.kind === 'entree') {
+      if (calm) return
+      const age = now - finale.start
+      light(THREE.MathUtils.smoothstep(age, ...ENTRANCE_LIT))
+      if (age < ENTRANCE_S) decor.cheerUntil(now + 0.6)
+      if (age < ENTRANCE_LIT[1] && now - finale.pulsed > CROWN_PULSE_S) {
+        finale.pulsed = now
+        decor.pulse(finale.color, 0.8, now)
+      }
+      return
+    }
     if (finale.kind === 'sacre') {
       decor.cheerUntil(now + 1)
       if (!calm && now - finale.pulsed > CROWN_PULSE_S) {
@@ -456,6 +500,7 @@ export function createStage(options: StageOptions): Stage {
     if (age < SLIP.slides + 1.5) renderer.shadowMap.needsUpdate = true
   }
 
+  const shot = { index: 0, start: now }
   let handOverStart: number | null = null
   const from = new THREE.Vector3()
   const to = new THREE.Vector3()
@@ -485,6 +530,19 @@ export function createStage(options: StageOptions): Stage {
         from.set(side * 5.2, -0.9, facePosition.z * 1.18)
         camera.position.lerpVectors(from, facePosition, k)
         framing = k
+      }
+    } else if (options.ambient) {
+      const { from: a, to: b, look } = SHOTS[shot.index % SHOTS.length]
+      const k = calm ? 0.5 : Math.min(1, (now - shot.start) / SHOT_S)
+      camera.position.lerpVectors(from.set(...a), to.set(...b), k)
+      lookAt.set(...look)
+    } else if (finale?.kind === 'entree') {
+      if (!calm) {
+        // Du fond de la salle, par-dessus les têtes, jusqu'à la ligne de tir.
+        const k = THREE.MathUtils.smootherstep(now - finale.start, 0, ENTRANCE_S)
+        framing = k
+        from.set(-4.2, -1.3, facePosition.z * 1.35)
+        camera.position.lerpVectors(from, facePosition, k)
       }
     } else if (finale?.kind === 'sacre') {
       const k = calm ? 0.5 : THREE.MathUtils.smoothstep(now - finale.start, -1, CROWN_S)
@@ -553,6 +611,7 @@ export function createStage(options: StageOptions): Stage {
     setLevel(lighter)
   }
 
+  let drawnAt = 0
   renderer.setAnimationLoop((time: number) => {
     const next = time / 1000
     const delta = (next - now) * 1000
@@ -563,6 +622,8 @@ export function createStage(options: StageOptions): Stage {
       if (recent.length > 60) recent.shift()
       if (options.adaptive) adapt(delta)
     }
+    if (options.ambient && now - drawnAt < AMBIENT_FRAME_S) return
+    drawnAt = now
 
     moveCamera()
     for (const entry of darts) moveDart(entry)
@@ -654,6 +715,10 @@ export function createStage(options: StageOptions): Stage {
     replay: startReplay,
     cutReplay: endReplay,
     ceremony,
+    shot: (index) => {
+      shot.index = index
+      shot.start = now
+    },
     bench,
     dispose: () => {
       disposed = true

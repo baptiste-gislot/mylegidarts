@@ -14,6 +14,8 @@ const REPLAY_DELAY_MS = 700
 
 /** Ce que l'écran de partie peut demander à la réalisation. */
 export interface BoardHandle {
+  /** Se résout quand le plateau est allumé. */
+  whenReady: () => Promise<void>
   /**
    * Rejoue au ralenti la fléchette qui vient d'être lancée. `onImpact` part
    * quand elle touche la cible ; la promesse se résout à la fin, ou quand le
@@ -50,6 +52,7 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
   const aimRef = useRef<HTMLParagraphElement>(null)
   const stageRef = useRef<Stage | null>(null)
   const [ready, setReady] = useState(false)
+  const [lit] = useState(() => Promise.withResolvers<void>())
   /** Le ralenti demandé, jusqu'à sa fin. */
   const playbackRef = useRef<{
     over: Promise<void>
@@ -61,6 +64,7 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
   useImperativeHandle(
     ref,
     () => ({
+      whenReady: () => lit.promise,
       replay: (onImpact) => {
         const stage = stageRef.current
         if (!stage || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return null
@@ -80,7 +84,7 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
       cut: () => stageRef.current?.cutReplay(),
       ceremony: (kind, color = '') => stageRef.current?.ceremony(kind, color),
     }),
-    [],
+    [lit],
   )
 
   const handlers = useRef({ onThrow, onFail })
@@ -131,6 +135,7 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
       })
       stageRef.current = stage
       setReady(true)
+      lit.resolve()
     }
     void start().catch(() => {
       if (!cancelled) handlers.current.onFail()
@@ -143,7 +148,7 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
       playbackRef.current?.finish()
       setReady(false)
     }
-  }, [])
+  }, [lit])
 
   // La cible suit la partie. Comparer le contenu, pas les tableaux : ils sont
   // reconstruits à chaque rendu, et la volée achevée se replanterait.

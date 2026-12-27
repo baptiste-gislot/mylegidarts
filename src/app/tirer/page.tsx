@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BoardHandle } from '@/components/Board3D'
 import { DartInput, preloadBoard } from '@/components/DartInput'
 import { useDialog } from '@/components/Dialog'
+import { Entree } from '@/components/Entree'
 import { LastVolley } from '@/components/LastVolley'
 import { RollingNumber } from '@/components/RollingNumber'
 import { Sacre } from '@/components/Sacre'
@@ -37,6 +38,7 @@ import { useLeagueContext } from '@/lib/LeagueProvider'
 import { useLiveMatchPublisher } from '@/lib/liveMatch'
 import { IN_PROGRESS_KEY, IN_PROGRESS_MAX_AGE_MS } from '@/lib/matchInProgress'
 import { padVolley, replay301, START_301 } from '@/lib/play301'
+import { playerFigures } from '@/lib/playerFigures'
 import {
   canActivate,
   drawAssignments,
@@ -61,7 +63,7 @@ import {
   VOLLEYS_PER_SESSION,
 } from '@/lib/scoring'
 import { signatureUrl } from '@/lib/signatures'
-import { crowd, fanfare, playSignature, say, soundsEnabled, thock } from '@/lib/sound'
+import { crowd, fanfare, hush, playSignature, say, soundsEnabled, thock } from '@/lib/sound'
 import { flopLine, volleyComment } from '@/lib/trashTalk'
 import type { TurnSetup } from '@/lib/turnGames'
 import type { GameMode, PlayerRow, TournamentLink } from '@/lib/useLeague'
@@ -77,22 +79,39 @@ function signatureOf(player: PlayerRow | undefined): string | null {
   return player?.signature_path ? signatureUrl(player.signature_path) : null
 }
 
+const entranceOf = (player: PlayerRow | null | undefined, rank: number): Entrance | null =>
+  player ? { player, rank } : null
+
 /** Relais annoncé : entrée en piste au premier tour du joueur, « À toi » ensuite. */
 function relayText(player: PlayerRow | undefined, firstTurn: boolean): string {
   return firstTurn ? `${stageName(player)} entre en piste !` : `À toi, ${stageName(player)} !`
 }
 
 /**
- * Une annonce en trois temps, toujours dans cet ordre : ce qui vient de se
- * passer (commentaire de volée, bust, records…), le thème du joueur qui prend
- * la main, puis son relais. Le commentaire ne doit jamais s'intercaler entre
- * la signature et l'entrée en piste qu'elle annonce.
+ * Une annonce, toujours dans cet ordre : ce qui vient de se passer (commentaire
+ * de volée, bust…), puis le relais. Au premier tour d'un joueur, le relais est
+ * son entrée en scène : l'image, la voix, et son thème qui prend la suite.
  */
 interface Announcement {
   lead?: string
-  signature?: string | null
   relay?: string
+  entrance?: Entrance | null
+  /** Coup d'envoi : pas de volée à laisser lire avant l'entrée en scène. */
+  opening?: boolean
 }
+
+/** Un joueur qui tire pour la première fois de la partie. */
+interface Entrance {
+  player: PlayerRow
+  rank: number
+}
+
+/** Le temps de lire la volée achevée avant que la salle s'éteigne. */
+const VOLLEY_READ_MS = 1800
+/** Certaines voix n'annoncent jamais leur fin : le thème n'attend pas au-delà. */
+const CALL_MAX_MS = 3000
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /** Le bruit de l'impact ; sur la cible 3D, il attend que la fléchette arrive. */
 function hitFeedback(dart: Dart) {
@@ -177,25 +196,37 @@ export default function TirerPage() {
   const { publish, stop: stopLive } = useLiveMatchPublisher()
 
   // L'annonceur parle ; son coupé, il écrit (toast) pour ne rien perdre.
-  // Quand le joueur qui prend la main a une signature (MP3), le commentaire de
-  // la volée qui s'achève passe d'abord, puis le thème ouvre le bal, puis la
-  // voix annonce l'entrée en piste. Sans signature, tout tient en un énoncé.
-  const announce = ({ lead = '', signature = null, relay = '' }: Announcement) => {
+  const announce = ({ lead = '', relay = '', entrance = null, opening }: Announcement) => {
+    if (entrance) {
+      void bringOn(entrance, lead, relay, opening ? 0 : VOLLEY_READ_MS)
+      return
+    }
     const full = [lead, relay].filter(Boolean).join(' ')
-    if (!soundsEnabled()) {
-      if (full) toast(full)
-      return
-    }
-    if (!signature) {
-      if (full) void say(full)
-      return
-    }
-    void (async () => {
-      if (lead) await say(lead)
-      // Le son a pu être coupé pendant le commentaire ; say le vérifie déjà.
-      if (soundsEnabled()) await playSignature(signature)
-      if (relay) void say(relay)
-    })()
+    if (!full) return
+    if (soundsEnabled()) void say(full)
+    else toast(full)
+  }
+
+  const [entrance, setEntrance] = useState<Entrance | null>(null)
+  /** Change dès que l'entrée annoncée n'a plus lieu d'être : lancer, annulation, abandon, clic. */
+  const entranceRef = useRef(0)
+  function dropEntrance() {
+    entranceRef.current += 1
+    setEntrance(null)
+  }
+
+  /** Fait entrer un joueur : le commentaire d'abord, puis l'image, la voix et son thème. */
+  async function bringOn(next: Entrance, lead: string, relay: string, readMs: number) {
+    entranceRef.current += 1
+    const ticket = entranceRef.current
+    if (lead && !soundsEnabled()) toast(lead)
+    await Promise.all([lead ? say(lead) : null, wait(readMs)])
+    if (entranceRef.current !== ticket) return
+    setEntrance(next)
+    await Promise.race([say(relay), wait(CALL_MAX_MS)])
+    if (entranceRef.current !== ticket) return
+    const signature = signatureOf(next.player)
+    if (signature && soundsEnabled()) void playSignature(signature)
   }
 
   const [gameMode, setGameMode] = useState<GameMode>('volees')
@@ -553,8 +584,9 @@ export default function TirerPage() {
         lead: `${TURN_GAMES[turnGame].label}, c'est parti !${
           setup.targets ? ` Première manche : on vise le ${setup.targets[0]}.` : ''
         }`,
-        signature: signatureOf(first),
+        entrance: entranceOf(first, 0),
         relay: relayText(first, true),
+        opening: true,
       })
       return
     }
@@ -579,8 +611,9 @@ export default function TirerPage() {
       const first = players.find((p) => p.id === lineup[teamPlayers(opener)[0]])
       announce({
         lead: `Flétanque ! Premier à ${TARGET_SCORE} points. ${teamSpeech(opener)} ouvre la mène.`,
-        signature: signatureOf(first),
+        entrance: entranceOf(first, teamPlayers(opener)[0]),
         relay: relayText(first, true),
+        opening: true,
       })
       return
     }
@@ -610,8 +643,9 @@ export default function TirerPage() {
           : withPowers
             ? 'Tirage des pouvoirs effectué !'
             : `C'est parti !`,
-      signature: signatureOf(first),
+      entrance: entranceOf(first, 0),
       relay: relayText(first, true),
+      opening: true,
     })
   }
 
@@ -669,10 +703,9 @@ export default function TirerPage() {
     const nextPlayer = players.find((p) => p.id === order[nextIndex])
     const firstTurn = (dartsByPlayer[nextIndex] ?? []).length === 0
     const relais = !sessionDone && order.length > 1 ? relayText(nextPlayer, firstTurn) : ''
-    // La signature n'accompagne que l'entrée en piste, pas les tours suivants.
     announce({
       lead: commentaire ?? '',
-      signature: relais && firstTurn ? signatureOf(nextPlayer) : null,
+      entrance: relais && firstTurn ? entranceOf(nextPlayer, nextIndex) : null,
       relay: sessionDone ? relais : withCheckout(relais, nextIndex, ownDarts),
     })
   }
@@ -724,10 +757,9 @@ export default function TirerPage() {
     const firstTurn =
       after.current !== null && after.dartsByPlayer[after.current.player].length === 0
     const relais = nextPlayer && order.length > 1 ? relayText(nextPlayer, firstTurn) : ''
-    // La signature n'accompagne que l'entrée en piste, pas les tours suivants.
     announce({
       lead: commentaire ?? '',
-      signature: relais && firstTurn ? signatureOf(nextPlayer ?? undefined) : null,
+      entrance: relais && firstTurn ? entranceOf(nextPlayer, after.current!.player) : null,
       relay: relais,
     })
   }
@@ -754,6 +786,7 @@ export default function TirerPage() {
 
   /** Clôt la mène : `points` fléchettes devant pour `holder`, ou null/0 pour une mène nulle. */
   function closeMene(holder: Side | null, points: number) {
+    dropEntrance()
     if (fletReplay === null || fletOpener === null || fletReplay.finished) return
     const next: FletanqueEvent[] = [...fletJournal, { kind: 'mene', holder, points }]
     const after = replayFletanque(fletOpener, next)
@@ -811,15 +844,16 @@ export default function TirerPage() {
       const manche = `Manche ${after.round + 1} : on vise le ${target} !`
       announce({
         lead: lead ? `${lead} ${manche}` : manche,
-        signature: firstTurn ? signatureOf(nextPlayer) : null,
+        entrance: firstTurn ? entranceOf(nextPlayer, after.current) : null,
         relay,
       })
       return
     }
-    announce({ lead, signature: firstTurn ? signatureOf(nextPlayer) : null, relay })
+    announce({ lead, entrance: firstTurn ? entranceOf(nextPlayer, after.current) : null, relay })
   }
 
   function throwDart(dart: Dart) {
+    dropEntrance()
     if (turnActive) {
       throwTurnDart(dart)
       return
@@ -853,7 +887,7 @@ export default function TirerPage() {
         const relais = order.length > 1 ? relayText(nextPlayer, firstTurn) : ''
         announce({
           lead: 'Bust ! La volée est annulée.',
-          signature: relais && firstTurn ? signatureOf(nextPlayer) : null,
+          entrance: relais && firstTurn ? entranceOf(nextPlayer, nextIndex) : null,
           relay: withCheckout(relais, nextIndex, padVolley(own)),
         })
         return
@@ -895,6 +929,7 @@ export default function TirerPage() {
   }
 
   function undo() {
+    dropEntrance()
     if (turnActive) {
       if (turnJournal.length === 0) return
       setTurnJournal(turnJournal.slice(0, -1))
@@ -951,6 +986,7 @@ export default function TirerPage() {
     setTurnSetup(null)
     setTurnJournal([])
     setTournamentMatch(null)
+    dropEntrance()
     setMoment(null)
     setCeremony('off')
   }
@@ -1079,6 +1115,23 @@ export default function TirerPage() {
       )
     }
   }
+
+  const entree = entrance !== null && (
+    <Entree
+      key={entrance.player.id}
+      name={entrance.player.name}
+      nickname={entrance.player.nickname}
+      rank={entrance.rank}
+      game={powersActive ? 'Pouvoirs' : gameLabel(gameMode)}
+      figures={playerFigures(stats, entrance.player.id)}
+      board={boardRef}
+      onDone={() => setEntrance(null)}
+      onSkip={() => {
+        dropEntrance()
+        hush()
+      }}
+    />
+  )
 
   const momentOverlay =
     moment !== null &&
@@ -1484,6 +1537,7 @@ export default function TirerPage() {
         />
         {momentOverlay}
         {sacre}
+        {entree}
       </>
     )
   }
@@ -1587,6 +1641,7 @@ export default function TirerPage() {
           </section>
         </div>
         {sacre}
+        {entree}
       </>
     )
   }
@@ -1881,6 +1936,7 @@ export default function TirerPage() {
       </div>
       {momentOverlay}
       {sacre}
+      {entree}
     </>
   )
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { updateReady, watchForUpdates } from '@/lib/appUpdate'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import { hasMatchInProgress } from '@/lib/matchInProgress'
+import { playerFigures } from '@/lib/playerFigures'
 import { MIN_RANKED_GAMES } from '@/lib/ranking'
 import { computeRecords } from '@/lib/records'
 import { playableRencontres, replayTournament } from '@/lib/tournament'
@@ -11,6 +12,7 @@ import { monthKey, type PlayerRow } from '@/lib/useLeague'
 import { useAllSessionStats } from '@/lib/useSessions'
 import { useTournamentSessions, useTournaments } from '@/lib/useTournaments'
 import { recapYear, type YearRecap, yearRecap } from '@/lib/yearRecap'
+import { IdleBoard } from './IdleBoard'
 import { PlayerAvatar } from './PlayerAvatar'
 
 /** Délai sans souris ni clavier avant que l'écran d'attente prenne l'antenne. */
@@ -140,6 +142,7 @@ function IdleScreen() {
 
   return (
     <div className="attente" role="region" aria-label="Écran d’attente">
+      <IdleBoard shot={step} />
       <header className="attente__bar">
         <span className="attente__bug" aria-hidden="true">
           <span>MyLegi</span>
@@ -324,15 +327,7 @@ function PlayerCard({ player, currentMonth }: { player: PlayerRow; currentMonth:
   const own = stats.filter((s) => s.player_id === player.id)
   const played = gameCounts[player.id] ?? 0
   const thisMonth = own.find((s) => s.month === currentMonth)
-  const games = own.reduce((sum, s) => sum + s.sessions_count, 0)
-  const average = Math.round(own.reduce((sum, s) => sum + s.sum_total, 0) / Math.max(1, games))
-
-  const figures = [
-    { label: 'Record', value: Math.max(...own.map((s) => s.best_total)) },
-    { label: 'Moyenne', value: average },
-    { label: 'Meilleure volée', value: Math.max(...own.map((s) => s.best_volley)) },
-    { label: '180', value: own.reduce((sum, s) => sum + s.count_180, 0) },
-  ]
+  const figures = playerFigures(stats, player.id)
 
   return (
     <div className="attente__card">
