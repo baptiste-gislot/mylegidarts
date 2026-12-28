@@ -8,6 +8,14 @@ La ligue de fléchettes du bureau : on joue sur la cible, on saisit sur le kiosq
 Une rencontre complète, du lancement à l'enregistrement, avec tous ses joueurs.
 _Avoid_: Session, match
 
+**Partie en cours**:
+Une **partie** lancée, ni enregistrée ni abandonnée. Il n'y en a qu'une à la fois par appareil.
+_Avoid_: Session en cours, match en cours
+
+**Journal**:
+La suite, dans l'ordre, de tout ce qui s'est passé dans une **partie en cours** : fléchettes, **pouvoirs** activés, décomptes de **mène**. Annuler, c'est en retirer le dernier événement.
+_Avoid_: Historique (désigne la liste des parties enregistrées)
+
 **Score de partie**:
 Le résultat d'un joueur dans une partie (son total au défi, ses points en flétanque…).
 _Avoid_: Score de session, session
