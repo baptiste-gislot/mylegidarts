@@ -21,7 +21,8 @@ import {
 } from '@/lib/profileStats'
 import { count180s, dartBreakdown, dartLabel, sessionTotal, volleys } from '@/lib/scoring'
 import type { PlayerRow } from '@/lib/useLeague'
-import { useDuels, usePlayerSessions } from '@/lib/useSessions'
+import { useDuels, usePlayerGames, usePlayerSessions } from '@/lib/useSessions'
+import { useTournamentSessions, useTournaments } from '@/lib/useTournaments'
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', {
   weekday: 'short',
@@ -36,6 +37,9 @@ export default function ProfilPage() {
   const { players, gameCounts, loading, error, configured } = useLeagueContext()
   const { sessions: own, error: sessionsError } = usePlayerSessions(id)
   const duels = useDuels(id)
+  const games = usePlayerGames(id) ?? []
+  const { tournaments } = useTournaments()
+  const { sessions: tournamentSessions } = useTournamentSessions()
   const [heatScope, setHeatScope] = useState<'all' | 'month'>('all')
 
   if (!configured) return <SetupNotice />
@@ -71,7 +75,7 @@ export default function ProfilPage() {
               : `${player.name} n’a pas encore tiré. Le profil se remplira dès la première partie.`}
           </p>
         </div>
-        <GameRecord playerId={id} />
+        <GameRecord playerId={id} rows={games} />
         {'dart' in player && <DartLocker key={id} player={player} badges={computeBadges([], [])} />}
       </div>
     )
@@ -90,7 +94,14 @@ export default function ProfilPage() {
   const form = recentForm(totals)
   const sigma = consistency(totals)
   const streak = hotStreak(totals)
-  const badges = computeBadges(own, duels ?? [])
+  const badges = computeBadges(own, duels ?? [], {
+    playerId: id,
+    games,
+    tournaments: (tournaments ?? []).map((def) => ({
+      def,
+      sessions: (tournamentSessions ?? []).filter((s) => s.tournament_id === def.id),
+    })),
+  })
   const earnedBadges = badges.filter((b) => b.earned).length
 
   const now = new Date()
@@ -198,7 +209,7 @@ export default function ProfilPage() {
         </section>
       )}
 
-      <GameRecord playerId={id} />
+      <GameRecord playerId={id} rows={games} />
 
       {duels !== null && duels.length > 0 && (
         <section>

@@ -1,8 +1,8 @@
 'use client'
 
 import { useRef } from 'react'
+import type { PlayedGame } from './career'
 import { fetchAll, unwrap } from './fetchAll'
-import type { BreakdownSession } from './gameBreakdown'
 import type { DuelSession } from './headToHead'
 import { supabase } from './supabaseClient'
 import { useLiveQuery } from './sync/useLiveQuery'
@@ -137,14 +137,14 @@ export function useMatchSessions(matchId: string | undefined) {
   return { sessions, error }
 }
 
-/** Colonnes utiles au bilan par jeu. */
-const BREAKDOWN_COLUMNS = 'player_id, match_id, total, mode, won, powers'
+/** Colonnes utiles au bilan par jeu et aux trophées. */
+const GAME_COLUMNS = 'player_id, match_id, total, mode, won, powers, darts, created_at'
 /** Identifiants de parties par requête : la liste passe dans l'URL. */
 const MATCH_CHUNK = 100
 
 /**
  * Toutes les parties d'un joueur, tous jeux confondus, avec les sessions de
- * ses adversaires : de quoi faire son bilan jeu par jeu.
+ * ses adversaires : de quoi faire son bilan jeu par jeu et ses trophées.
  */
 export function usePlayerGames(playerId: string | undefined) {
   return useLiveQuery(playerId ?? null, {
@@ -152,10 +152,10 @@ export function usePlayerGames(playerId: string | undefined) {
     load: async () => {
       const client = supabase!
       const own = unwrap(
-        await fetchAll<BreakdownSession>((from, to) =>
+        await fetchAll<PlayedGame>((from, to) =>
           client
-            .from('session_stats')
-            .select(BREAKDOWN_COLUMNS)
+            .from('sessions')
+            .select(GAME_COLUMNS)
             .eq('player_id', playerId!)
             .order('id')
             .range(from, to),
@@ -164,16 +164,16 @@ export function usePlayerGames(playerId: string | undefined) {
       const matchIds = [
         ...new Set(own.map((s) => s.match_id).filter((id): id is string => id !== null)),
       ]
-      const opponents: BreakdownSession[] = []
+      const opponents: PlayedGame[] = []
       for (let i = 0; i < matchIds.length; i += MATCH_CHUNK) {
         opponents.push(
           ...(unwrap(
             await client
-              .from('session_stats')
-              .select(BREAKDOWN_COLUMNS)
+              .from('sessions')
+              .select(GAME_COLUMNS)
               .in('match_id', matchIds.slice(i, i + MATCH_CHUNK))
               .neq('player_id', playerId!),
-          ) as BreakdownSession[]),
+          ) as PlayedGame[]),
         )
       }
       return [...own, ...opponents]

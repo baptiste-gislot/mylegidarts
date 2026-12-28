@@ -25,7 +25,8 @@ export interface GameLine {
   losses: number
 }
 
-function gameKey(session: BreakdownSession): string {
+/** Le jeu d'une session, le défi à pouvoirs compté à part. */
+export function gameKey(session: BreakdownSession): string {
   return session.mode === 'volees' && session.powers !== null ? 'pouvoirs' : session.mode
 }
 

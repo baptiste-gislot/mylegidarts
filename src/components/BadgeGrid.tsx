@@ -1,16 +1,40 @@
-import type { Badge } from '@/lib/badges'
+'use client'
+
+import { useState } from 'react'
+import { type Badge, FAMILIES, type Family } from '@/lib/badges'
 import { RARES } from '@/lib/dartSkins'
 
 interface BadgeGridProps {
   badges: Badge[]
 }
 
-/** La vitrine : les trophées gagnés sous les projecteurs, les autres en réserve. */
+/** La vitrine, une famille à la fois : les trophées gagnés sous les projecteurs, les autres en réserve. */
 export function BadgeGrid({ badges }: BadgeGridProps) {
-  const earned = badges.filter((badge) => badge.earned)
-  const missing = badges.filter((badge) => !badge.earned)
+  const [family, setFamily] = useState<Family>(FAMILIES[0].id)
+  const shelf = badges.filter((badge) => badge.family === family)
+  const earned = shelf.filter((badge) => badge.earned)
+  const missing = shelf.filter((badge) => !badge.earned)
   return (
     <div className="vitrine">
+      <div className="chips vitrine__families">
+        {FAMILIES.map(({ id, label }) => {
+          const members = badges.filter((badge) => badge.family === id)
+          return (
+            <button
+              key={id}
+              type="button"
+              className={id === family ? 'chip chip--on' : 'chip'}
+              aria-pressed={id === family}
+              onClick={() => setFamily(id)}
+            >
+              {label}{' '}
+              <span className="vitrine__count">
+                {members.filter((badge) => badge.earned).length}/{members.length}
+              </span>
+            </button>
+          )
+        })}
+      </div>
       {earned.length > 0 ? (
         <ul className="vitrine__shelf">
           {earned.map((badge) => {
@@ -30,7 +54,7 @@ export function BadgeGrid({ badges }: BadgeGridProps) {
           })}
         </ul>
       ) : (
-        <p className="vitrine__empty">La vitrine attend son premier trophée.</p>
+        <p className="vitrine__empty">Rien sur cette étagère pour l’instant.</p>
       )}
       {missing.length > 0 && (
         <ul className="vitrine__reserve" aria-label="Trophées à gagner">

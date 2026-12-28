@@ -1,12 +1,9 @@
 'use client'
 
-import { gameBreakdown } from '@/lib/gameBreakdown'
-import { usePlayerGames } from '@/lib/useSessions'
+import { type BreakdownSession, gameBreakdown } from '@/lib/gameBreakdown'
 
 /** Le bilan d'un joueur jeu par jeu : parties, victoires et taux de réussite. */
-export function GameRecord({ playerId }: { playerId: string }) {
-  const rows = usePlayerGames(playerId)
-  if (rows === null) return null
+export function GameRecord({ playerId, rows }: { playerId: string; rows: BreakdownSession[] }) {
   const lines = gameBreakdown(rows, playerId)
   if (lines.length === 0) return null
 

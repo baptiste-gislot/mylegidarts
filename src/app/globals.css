@@ -1780,6 +1780,17 @@ button.board__row {
   overflow: hidden;
 }
 
+.vitrine__families {
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.vitrine__count {
+  font-size: var(--fs-footnote);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
 .vitrine__shelf {
   list-style: none;
   display: grid;
