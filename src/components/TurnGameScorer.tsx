@@ -1,9 +1,9 @@
 'use client'
 
 import type { Ref } from 'react'
-import type { DartSkin } from '@/lib/dartSkins'
 import { CRICKET_TARGETS, type CricketState } from '@/lib/games/cricket'
 import type { MatchView } from '@/lib/match/inProgress'
+import type { Gear, Outfit } from '@/lib/rewards'
 import { type Dart, dartLabel, dartValue } from '@/lib/scoring'
 import type { BoardHandle } from './Board3D'
 import { DartInput } from './DartInput'
@@ -14,8 +14,9 @@ import { SoundToggle } from './SoundToggle'
 interface TurnGameScorerProps {
   view: MatchView
   names: string[]
-  /** Les fléchettes de chacun, dans l'ordre de passage. */
-  skins: DartSkin[]
+  /** Ce que chacun porte à la cible, dans l'ordre de passage. */
+  outfits: Outfit[]
+  gears: Gear[]
   onThrow: (dart: Dart) => void
   onUndo: () => void
   onAbandon: () => void
@@ -29,7 +30,8 @@ const MARK_GLYPHS = ['', '/', '✕', 'ⓧ']
 export function TurnGameScorer({
   view,
   names,
-  skins,
+  outfits,
+  gears,
   onThrow,
   onUndo,
   onAbandon,
@@ -114,7 +116,8 @@ export function TurnGameScorer({
         volley={slots}
         lastVolley={lastVolley}
         thrower={thrower}
-        skins={skins}
+        outfits={outfits}
+        gears={gears}
         onThrow={onThrow}
         onUndo={onUndo}
         undoDisabled={!view.canUndo}

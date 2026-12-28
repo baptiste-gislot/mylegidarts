@@ -1,12 +1,13 @@
 'use client'
 
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import type { Ceremony, Stage } from '@/lib/board3d/stage'
+import type { Ceremony, Stage, Star } from '@/lib/board3d/stage'
 import { moodOf } from '@/lib/calendar'
 import type { DartSkin } from '@/lib/dartSkins'
 import type { Prank } from '@/lib/eggs'
 import { type Impact, impactOf } from '@/lib/realBoard'
 import { isRetro, subscribeRetro } from '@/lib/retro'
+import type { Gear, Outfit } from '@/lib/rewards'
 import { type Dart, dartLabel, dartValue } from '@/lib/scoring'
 import { thock } from '@/lib/sound'
 
@@ -26,7 +27,7 @@ export interface BoardHandle {
    */
   replay: (onImpact: () => void) => Promise<void> | null
   cut: () => void
-  ceremony: (kind: Ceremony | null, skin?: DartSkin) => void
+  ceremony: (kind: Ceremony | null, star?: Star) => void
   /** Le plateau fait des siennes, volée en place, jusqu'à `prank(null)`. */
   prank: (kind: Prank | 'fixe' | null) => void
 }
@@ -46,8 +47,10 @@ interface Board3DProps {
   lastVolley: { player: number; darts: Dart[] } | null
   /** Rang du joueur à la cible. */
   thrower: number
-  /** Les fléchettes de chacun, dans l'ordre de passage. */
-  skins: DartSkin[]
+  /** Ce que chacun porte à la cible, dans l'ordre de passage. */
+  outfits: Outfit[]
+  /** Toutes les panoplies de la partie, à fabriquer avant le premier lancer. */
+  gears?: Partial<Gear>[]
   ghost?: GhostDarts | null
   onThrow: (dart: Dart) => void
   /** La 3D ne démarre pas, ou s'est arrêtée. */
@@ -66,7 +69,8 @@ export function Board3D({
   volley,
   lastVolley,
   thrower,
-  skins,
+  outfits,
+  gears,
   ghost = null,
   onThrow,
   onFail,
@@ -108,7 +112,7 @@ export function Board3D({
         return over
       },
       cut: () => stageRef.current?.cutReplay(),
-      ceremony: (kind, skin) => stageRef.current?.ceremony(kind, skin),
+      ceremony: (kind, star) => stageRef.current?.ceremony(kind, star),
       prank: (kind) => {
         holdRef.current?.release()
         holdRef.current = null
@@ -122,9 +126,9 @@ export function Board3D({
     [lit],
   )
 
-  const handlers = useRef({ onThrow, onFail })
+  const handlers = useRef({ onThrow, onFail, gears: gears ?? outfits })
   useEffect(() => {
-    handlers.current = { onThrow, onFail }
+    handlers.current = { onThrow, onFail, gears: gears ?? outfits }
   })
 
   useEffect(() => {
@@ -170,6 +174,8 @@ export function Board3D({
         onLost: () => handlers.current.onFail(),
       })
       stage.setRetro(isRetro())
+      await stage.prepare(handlers.current.gears)
+      if (cancelled) return
       stageRef.current = stage
       setReady(true)
       lit.resolve()
@@ -196,7 +202,7 @@ export function Board3D({
     volley,
     lastVolley,
     thrower,
-    skins,
+    outfits,
     ghost,
   } satisfies Partial<Board3DProps>)
   /** Dernière volée achevée déjà montrée ; null tant que rien n'est affiché. */
@@ -210,9 +216,9 @@ export function Board3D({
     }
     const next = JSON.parse(scene) as Pick<
       Board3DProps,
-      'volley' | 'lastVolley' | 'thrower' | 'skins' | 'ghost'
+      'volley' | 'lastVolley' | 'thrower' | 'outfits' | 'ghost'
     >
-    const skin = next.skins[next.thrower]
+    const outfit = next.outfits[next.thrower]
     const haunt = (darts: Dart[], instant?: boolean) => {
       if (next.ghost) stage.haunt(impactsOf(darts), next.ghost.skin, instant)
     }
@@ -227,26 +233,27 @@ export function Board3D({
       // Première fléchette d'une volée : la cible se vide d'abord, même si elle
       // tombe exactement où était une précédente.
       if (settlingRef.current && thrown === 1) {
-        stage.show([], skin)
+        stage.show([], outfit)
         haunt([])
       }
       settlingRef.current = false
-      stage.show(current, skin, first)
+      stage.dress(outfit.board)
+      stage.show(current, outfit, first)
       haunt(next.ghost?.volley ?? [], first)
       return
     }
 
     settlingRef.current = true
-    stage.show(impactsOf(next.lastVolley.darts), next.skins[next.lastVolley.player])
+    stage.show(impactsOf(next.lastVolley.darts), next.outfits[next.lastVolley.player])
     haunt(next.ghost?.last ?? [])
     let cancelled = false
     const timer = setTimeout(async () => {
       await playbackRef.current?.over
       await holdRef.current?.over
       if (cancelled) return
-      stage.show([], skin)
+      stage.show([], outfit)
       haunt([])
-      stage.handOver(skin)
+      stage.handOver(outfit)
     }, SETTLE_MS)
     return () => {
       cancelled = true

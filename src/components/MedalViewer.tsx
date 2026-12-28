@@ -2,9 +2,11 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import type { Badge } from '@/lib/badges'
-import { RARES } from '@/lib/dartSkins'
 import type { MedalStage } from '@/lib/medal3d/stage'
 import { METALS, medalOf } from '@/lib/medals'
+import { prizeOf } from '@/lib/rewards'
+import { Clue } from './Clue'
+import { ProgressBar, ProgressCount } from './TrophyProgress'
 
 interface MedalViewerProps {
   /** Les trophées de l'étagère, dans l'ordre où on les feuillette. */
@@ -66,7 +68,7 @@ export function MedalViewer({ shelf, index, onPick, onClose }: MedalViewerProps)
   }
 
   const turn = (step: number) => onPick((index + step + shelf.length) % shelf.length)
-  const prize = RARES.find((rare) => rare.badge === badge.id)
+  const prize = prizeOf(badge.id)
   const hidden = badge.secret && !badge.earned
   return (
     <dialog
@@ -112,9 +114,16 @@ export function MedalViewer({ shelf, index, onPick, onClose }: MedalViewerProps)
           <p className="medal__desc" aria-live="polite">
             {look.description}
           </p>
+          <Clue badge={badge} className="medal__clue" />
+          {badge.progress && (
+            <div className="medal__progress">
+              <ProgressCount badge={badge} />
+              <ProgressBar badge={badge} />
+            </div>
+          )}
           {prize && !hidden && (
             <p className="medal__prize">
-              {badge.earned ? 'A débloqué' : 'Débloque'} les fléchettes {prize.label}
+              {badge.earned ? 'A débloqué' : 'Débloque'} {prize}
             </p>
           )}
           {state !== 'panne' && (

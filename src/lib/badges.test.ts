@@ -11,7 +11,6 @@ import {
 import type { PlayedGame } from './career'
 import type { Dart } from './scoring'
 import { bracketSlot, poolSlot, type TournamentDef, type TournamentSession } from './tournament'
-import type { DuelStatRow } from './useLeague'
 
 const d = (sector: number, mult: 1 | 2 | 3 = 1): Dart => ({ sector, mult })
 const session = (darts: Dart[], created_at = '2027-01-15T12:00:00Z') => ({
@@ -19,20 +18,13 @@ const session = (darts: Dart[], created_at = '2027-01-15T12:00:00Z') => ({
   created_at,
   total: darts.reduce((s, x) => s + x.sector * x.mult, 0),
 })
-const duel = (wins: number, losses: number): DuelStatRow => ({
-  player_id: 'p',
-  opponent_id: 'o',
-  played: wins + losses,
-  wins,
-  losses,
-})
 
-const badge = (sessions: ReturnType<typeof session>[], duels: DuelStatRow[], id: string) =>
-  computeBadges(sessions, duels).find((b) => b.id === id)!
+const badge = (sessions: ReturnType<typeof session>[], id: string) =>
+  computeBadges(sessions).find((b) => b.id === id)!
 
 describe('computeBadges', () => {
   it('liste tous les trophées, verrouillés sans historique', () => {
-    const badges = computeBadges([], [])
+    const badges = computeBadges([])
     expect(badges.length).toBeGreaterThan(0)
     expect(badges.every((b) => !b.earned)).toBe(true)
   })
@@ -40,31 +32,31 @@ describe('computeBadges', () => {
   it('débloque 180 puis Récidiviste selon le nombre de volées parfaites', () => {
     const perfect = [d(20, 3), d(20, 3), d(20, 3)]
     const one = [session([...perfect, d(1), d(1), d(1)])]
-    expect(badge(one, [], '180').earned).toBe(true)
-    expect(badge(one, [], 'double-180').earned).toBe(false)
+    expect(badge(one, '180').earned).toBe(true)
+    expect(badge(one, 'double-180').earned).toBe(false)
     const two = [session([...perfect, ...perfect])]
-    expect(badge(two, [], 'double-180').earned).toBe(true)
+    expect(badge(two, 'double-180').earned).toBe(true)
   })
 
   it('Mouche exige le bullseye, pas le simple 25', () => {
-    expect(badge([session([d(25, 1)])], [], 'bull').earned).toBe(false)
-    expect(badge([session([d(25, 2)])], [], 'bull').earned).toBe(true)
+    expect(badge([session([d(25, 1)])], 'bull').earned).toBe(false)
+    expect(badge([session([d(25, 2)])], 'bull').earned).toBe(true)
   })
 
   it('Sans bavure exige une session complète sans raté', () => {
     const clean = Array(12).fill(d(20))
     const short = Array(6).fill(d(20))
     const missed = [...Array(11).fill(d(20)), d(0)]
-    expect(badge([session(clean)], [], 'clean').earned).toBe(true)
-    expect(badge([session(short)], [], 'clean').earned).toBe(false)
-    expect(badge([session(missed)], [], 'clean').earned).toBe(false)
+    expect(badge([session(clean)], 'clean').earned).toBe(true)
+    expect(badge([session(short)], 'clean').earned).toBe(false)
+    expect(badge([session(missed)], 'clean').earned).toBe(false)
   })
 
   it('Grosse artillerie se joue au total de session', () => {
     const big = { ...session([]), total: BIG_SESSION }
     const small = { ...session([]), total: BIG_SESSION - 1 }
-    expect(badge([big], [], 'big').earned).toBe(true)
-    expect(badge([small], [], 'big').earned).toBe(false)
+    expect(badge([big], 'big').earned).toBe(true)
+    expect(badge([small], 'big').earned).toBe(false)
   })
 
   it('débloque les trophées secrets sur les parties d’après la mise en ligne', () => {
@@ -75,22 +67,11 @@ describe('computeBadges', () => {
       ['secret-69', [d(19, 3), d(12), d(0)]],
     ] as const
     for (const [id, darts] of won) {
-      expect(badge([session([...darts])], [], id)).toMatchObject({ earned: true, secret: true })
-      expect(badge([session([...darts], '2026-12-01T12:00:00Z')], [], id).earned).toBe(false)
+      expect(badge([session([...darts])], id)).toMatchObject({ earned: true, secret: true })
+      expect(badge([session([...darts], '2026-12-01T12:00:00Z')], id).earned).toBe(false)
     }
-    expect(badge([{ ...session([]), total: 404 }], [], 'secret-404').earned).toBe(true)
+    expect(badge([{ ...session([]), total: 404 }], 'secret-404').earned).toBe(true)
     expect(new Date(SECRETS_SINCE).getTime()).not.toBeNaN()
-  })
-
-  it('Bête noire exige les victoires contre un même adversaire', () => {
-    expect(badge([], [duel(NEMESIS_WINS, 3)], 'nemesis').earned).toBe(true)
-    expect(badge([], [duel(NEMESIS_WINS - 1, 0), duel(5, 0)], 'nemesis').earned).toBe(false)
-  })
-
-  it('Intouchable exige de mener partout, contre au moins deux adversaires', () => {
-    expect(badge([], [duel(3, 1)], 'untouchable').earned).toBe(false)
-    expect(badge([], [duel(3, 1), duel(2, 2)], 'untouchable').earned).toBe(false)
-    expect(badge([], [duel(3, 1), duel(4, 2)], 'untouchable').earned).toBe(true)
   })
 })
 
@@ -217,24 +198,22 @@ const CHALLENGE_CASES: Record<string, [won: Sessions, short: Sessions]> = {
 describe('trophées des défis', () => {
   for (const [id, [won, short]] of Object.entries(CHALLENGE_CASES)) {
     it(`${id} : au seuil, pas juste avant`, () => {
-      expect(badge(won, [], id).earned).toBe(true)
-      expect(badge(short, [], id).earned).toBe(false)
+      expect(badge(won, id).earned).toBe(true)
+      expect(badge(short, id).earned).toBe(false)
     })
   }
 
   it('Introuvable accepte 404, et 204 depuis la deuxième série', () => {
-    expect(badge([flat(204)], [], 'secret-404').earned).toBe(true)
+    expect(badge([flat(204)], 'secret-404').earned).toBe(true)
     const between = { ...flat(204), created_at: '2026-12-28T10:00:00Z' }
-    expect(badge([between], [], 'secret-404').earned).toBe(false)
-    expect(badge([{ ...between, total: 404 }], [], 'secret-404').earned).toBe(true)
+    expect(badge([between], 'secret-404').earned).toBe(false)
+    expect(badge([{ ...between, total: 404 }], 'secret-404').earned).toBe(true)
   })
 
   it('les secrets de la deuxième série ignorent les parties d’avant leur mise en ligne', () => {
     const before = new Date(Date.parse(MORE_SECRETS_SINCE) - 1000).toISOString()
-    expect(badge([{ ...game(33), created_at: before }], [], 'secret-33').earned).toBe(false)
-    expect(badge([{ ...game(33), created_at: MORE_SECRETS_SINCE }], [], 'secret-33').earned).toBe(
-      true,
-    )
+    expect(badge([{ ...game(33), created_at: before }], 'secret-33').earned).toBe(false)
+    expect(badge([{ ...game(33), created_at: MORE_SECRETS_SINCE }], 'secret-33').earned).toBe(true)
   })
 })
 
@@ -268,9 +247,8 @@ const match = (
 const line = (...scores: number[]): Line => ({ darts: scores.flatMap(hand) })
 const totalsOf = (...totals: number[]): Line[] => totals.map((total) => ({ total }))
 const inLeague = (id: string, games: PlayedGame[], life: Partial<LeagueLife> = {}) =>
-  computeBadges([], [], { playerId: 'moi', games, tournaments: [], ...life }).find(
-    (b) => b.id === id,
-  )!.earned
+  computeBadges([], { playerId: 'moi', games, tournaments: [], ...life }).find((b) => b.id === id)!
+    .earned
 const win = () => match(totalsOf(100, 90))
 const loss = () => match(totalsOf(90, 100))
 const times = (n: number, make: () => PlayedGame[]) => Array.from({ length: n }, make).flat()
@@ -363,9 +341,37 @@ describe('trophées de victoires et de duels', () => {
     expect(inLeague('revenge', [...times(3, loss), ...elsewhere])).toBe(false)
   })
 
+  /** Un duel par lettre contre ce joueur : V gagné, D perdu, dans l'ordre. */
+  const duels = (opponent: string, results: string) =>
+    [...results].flatMap((r) =>
+      match(r === 'V' ? totalsOf(100, 90) : totalsOf(90, 100), {}, ['moi', opponent]),
+    )
+  const wins = (n: number) => 'V'.repeat(n)
+
   it('Duelliste additionne les duels gagnés', () => {
-    expect(badge([], [duel(6, 9), duel(4, 9)], 'duels-10').earned).toBe(true)
-    expect(badge([], [duel(6, 9), duel(3, 9)], 'duels-10').earned).toBe(false)
+    expect(inLeague('duels-10', [...duels('a', `${wins(6)}DDD`), ...duels('b', wins(4))])).toBe(
+      true,
+    )
+    expect(inLeague('duels-10', [...duels('a', `${wins(6)}DDD`), ...duels('b', wins(3))])).toBe(
+      false,
+    )
+  })
+
+  it('Bête noire exige les victoires contre un même adversaire', () => {
+    expect(inLeague('nemesis', duels('a', `${wins(NEMESIS_WINS)}DDD`))).toBe(true)
+    const split = [...duels('a', wins(NEMESIS_WINS - 1)), ...duels('b', wins(5))]
+    expect(inLeague('nemesis', split)).toBe(false)
+  })
+
+  it('Intouchable exige de mener partout, contre au moins deux adversaires', () => {
+    expect(inLeague('untouchable', duels('a', 'VVV'))).toBe(false)
+    expect(inLeague('untouchable', [...duels('a', 'DVV'), ...duels('b', 'DV')])).toBe(false)
+    expect(inLeague('untouchable', [...duels('a', 'DVV'), ...duels('b', 'DVV')])).toBe(true)
+  })
+
+  it('Intouchable reste acquis après un duel perdu', () => {
+    const once = [...duels('a', 'V'), ...duels('b', 'V')]
+    expect(inLeague('untouchable', [...once, ...duels('b', 'DDD')])).toBe(true)
   })
 })
 
@@ -503,7 +509,7 @@ describe('trophées de tournoi', () => {
     ['c', 'd'],
   ].flatMap(([x, y]) => played(poolSlot(0, x, y), x, y))
   const earnedBy = (playerId: string, sessions: TournamentSession[]) =>
-    computeBadges([], [], { playerId, games: [], tournaments: [{ def, sessions }] })
+    computeBadges([], { playerId, games: [], tournaments: [{ def, sessions }] })
       .filter((b) => b.earned)
       .map((b) => b.id)
 
@@ -523,7 +529,7 @@ describe('trophées de tournoi', () => {
 })
 
 it('chaque trophée a un identifiant, un nom et une famille à lui', () => {
-  const badges = computeBadges([], [])
+  const badges = computeBadges([])
   expect(new Set(badges.map((b) => b.id)).size).toBe(badges.length)
   expect(new Set(badges.map((b) => b.label)).size).toBe(badges.length)
   expect(new Set(badges.map((b) => b.icon)).size).toBe(badges.length)

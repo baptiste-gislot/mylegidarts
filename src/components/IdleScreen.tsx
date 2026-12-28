@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { type CSSProperties, useEffect, useState } from 'react'
 import { updateReady, watchForUpdates } from '@/lib/appUpdate'
+import { computeBadges } from '@/lib/badges'
 import { isBirthday, moodOf } from '@/lib/calendar'
+import { collectionOf } from '@/lib/collection'
 import { readSkin } from '@/lib/dartSkins'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import { hasMatchInProgress } from '@/lib/matchInProgress'
@@ -10,6 +12,7 @@ import { playerFigures } from '@/lib/playerFigures'
 import { MIN_RANKED_GAMES } from '@/lib/ranking'
 import { computeRecords } from '@/lib/records'
 import { setRetro } from '@/lib/retro'
+import { rankLabel, titleOf, wallOf } from '@/lib/rewards'
 import { playableRencontres, replayTournament } from '@/lib/tournament'
 import { monthKey, type PlayerRow } from '@/lib/useLeague'
 import { useAllSessionStats } from '@/lib/useSessions'
@@ -97,7 +100,15 @@ export function IdleWatcher() {
   return idle ? <IdleScreen throws={throws} /> : null
 }
 
-type Slide = 'anniversaire' | 'tournoi' | 'annee' | 'defi' | 'records' | 'joueur' | 'appel'
+type Slide =
+  | 'anniversaire'
+  | 'tournoi'
+  | 'annee'
+  | 'defi'
+  | 'records'
+  | 'joueur'
+  | 'legendes'
+  | 'appel'
 
 function IdleScreen({ throws }: { throws: number }) {
   const { players, stats, gameCounts } = useLeagueContext()
@@ -172,6 +183,8 @@ function IdleScreen({ throws }: { throws: number }) {
     ...(month.length > 0 ? (['defi'] as const) : []),
     ...(records.length > 0 ? (['records'] as const) : []),
     ...(featured ? (['joueur'] as const) : []),
+    // La colonne n'existe qu'une fois la migration v16 passée.
+    ...(players.some((p) => 'legend_at' in p) ? (['legendes'] as const) : []),
     'appel',
   ]
   const index = step % slides.length
@@ -277,6 +290,8 @@ function IdleScreen({ throws }: { throws: number }) {
           <PlayerCard player={featured} currentMonth={currentMonth} />
         )}
 
+        {slide === 'legendes' && <LegendWall players={players} />}
+
         {slide === 'appel' && (
           <div className="attente__call">
             {leader ? (
@@ -370,6 +385,46 @@ function YearSlide({ recap, holders }: { recap: YearRecap; holders: (ids: string
   )
 }
 
+const engraved = new Intl.DateTimeFormat('fr-FR', {
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+})
+/** Plaques tenant à l'écran ; au-delà, les plus anciennes laissent la place. */
+const PLAQUES = 6
+
+/** Le mur des légendes : une plaque gravée par joueur qui a tout réuni. */
+function LegendWall({ players }: { players: PlayerRow[] }) {
+  const plaques = wallOf(players)
+  if (plaques.length === 0) {
+    const { total } = collectionOf(computeBadges([]))
+    return (
+      <div className="attente__call">
+        <h2 className="attente__headline">Le mur des légendes attend son premier nom</h2>
+        <p className="attente__lede">
+          {total} trophées à réunir. Le premier y reste gravé, avec la date.
+        </p>
+      </div>
+    )
+  }
+  return (
+    <>
+      <h2 className="attente__title">Mur des légendes</h2>
+      <ol className="legendes">
+        {plaques.slice(-PLAQUES).map(({ player, rank, date }, i) => (
+          <li key={player.id} className="plaque" style={{ '--i': i } as CSSProperties}>
+            <span className="plaque__rank">{rankLabel(rank)}</span>
+            <span className="plaque__name">{player.name}</span>
+            <time className="plaque__date" dateTime={date.toISOString()}>
+              100 % le {engraved.format(date)}
+            </time>
+          </li>
+        ))}
+      </ol>
+    </>
+  )
+}
+
 /** La fiche d'un joueur, façon incrustation de présentation avant un match. */
 function PlayerCard({ player, currentMonth }: { player: PlayerRow; currentMonth: string }) {
   const { stats, gameCounts } = useLeagueContext()
@@ -377,6 +432,7 @@ function PlayerCard({ player, currentMonth }: { player: PlayerRow; currentMonth:
   const played = gameCounts[player.id] ?? 0
   const thisMonth = own.find((s) => s.month === currentMonth)
   const figures = playerFigures(stats, player.id)
+  const title = titleOf(player)
 
   return (
     <div className="attente__card">
@@ -385,6 +441,7 @@ function PlayerCard({ player, currentMonth }: { player: PlayerRow; currentMonth:
         <div>
           <h2 className="attente__card-name">{player.name}</h2>
           {player.nickname && <p className="attente__card-nick">« {player.nickname} »</p>}
+          {title && <p className="attente__card-nick">{title}</p>}
         </div>
       </div>
       <dl className="attente__figures">

@@ -2,10 +2,11 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
 import type { Badge } from '@/lib/badges'
-import { type DartSkin, RARES, skinColor } from '@/lib/dartSkins'
+import { type DartSkin, skinColor } from '@/lib/dartSkins'
 import { fireConfetti, vibrate } from '@/lib/effects'
 import type { MedalStage } from '@/lib/medal3d/stage'
 import { METALS, medalOf } from '@/lib/medals'
+import { prizeOf } from '@/lib/rewards'
 import { clang, crowd, hush, say } from '@/lib/sound'
 
 export interface Honour {
@@ -103,7 +104,7 @@ export function Unlocks({ honours, onDone }: { honours: Honour[]; onDone: () => 
 
   const { name, skin, badge } = honours[index]
   const look = medalOf(badge)
-  const prize = RARES.find((rare) => rare.badge === badge.id)
+  const prize = prizeOf(badge.id)
   const last = index + 1 === honours.length
   return (
     <div
@@ -130,7 +131,7 @@ export function Unlocks({ honours, onDone }: { honours: Honour[]; onDone: () => 
               {badge.description}
               {!badge.secret && <em>{METALS[look.metal].label}</em>}
             </p>
-            {prize && <p className="unlock__prize">Fléchettes {prize.label} débloquées</p>}
+            {prize && <p className="unlock__prize">Débloque {prize}</p>}
           </div>
         </>
       )}

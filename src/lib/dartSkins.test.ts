@@ -31,8 +31,11 @@ describe('skinOf', () => {
 })
 
 it('chaque modèle rare se gagne avec un trophée qui existe', () => {
-  const badges = computeBadges([], []).map((badge) => badge.id)
-  for (const rare of RARES) expect(badges).toContain(rare.badge)
+  const badges = computeBadges([]).map((badge) => badge.id)
+  for (const { id, badge } of RARES) {
+    if (id === 'diamant') expect(badge).toBeNull()
+    else expect(badges).toContain(badge)
+  }
 })
 
 it('un trophée ne débloque qu’un modèle, et un modèle n’a qu’un nom', () => {

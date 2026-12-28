@@ -1,5 +1,6 @@
 import type { DartSkin } from './dartSkins'
 import { topScorers } from './matchOutcome'
+import type { Gear } from './rewards'
 
 /** Une ligne du récapitulatif de fin : un joueur, ou une équipe en flétanque. */
 export interface RecapLine {
@@ -8,6 +9,8 @@ export interface RecapLine {
   rank: number
   /** Ses fléchettes, qui donnent sa couleur au sacre. */
   skin: DartSkin
+  /** Sa panoplie : sa cible et son sacre l'attendent s'il gagne. */
+  gear: Gear
   name: string
   /** Les prénoms à l'affiche du sacre : un joueur, ou les deux d'une équipe. */
   people: string[]

@@ -63,7 +63,8 @@ export function Sacre({ verdict, game, call, signature, pique, board, onDone }: 
       const floor = wait(SACRE_MS)
       await wait(WIPE_MS)
       if (cancelled) return
-      stage.current?.ceremony('sacre', verdict.winners[0].skin)
+      const { skin, gear } = verdict.winners[0]
+      stage.current?.ceremony('sacre', { skin, board: gear.board, style: gear.crown })
       void fireConfetti('record')
       if (soundsEnabled()) {
         await Promise.race([say(call), wait(VOICE_MAX_MS)])
@@ -74,7 +75,7 @@ export function Sacre({ verdict, game, call, signature, pique, board, onDone }: 
       if (cancelled) return
       if (verdict.last.length > 0) {
         setPhase('pique')
-        stage.current?.ceremony('pique', verdict.last[0].skin)
+        stage.current?.ceremony('pique', { skin: verdict.last[0].skin })
         hush()
         const people = peopleOf(verdict.last)
         const verdictLine = `${people.join(' et ')}, dernier${people.length > 1 ? 's' : ''}.`
@@ -108,6 +109,7 @@ export function Sacre({ verdict, game, call, signature, pique, board, onDone }: 
   return (
     <div
       className={`sacre sacre--${phase}${flat ? ' sacre--flat' : ''}`}
+      data-style={lines[0].gear.crown ?? undefined}
       style={
         {
           '--winner': skinColor(lines[0].skin),

@@ -33,7 +33,8 @@ export const FLIGHT_COLORS = [
 ] as const
 
 /**
- * Les modèles rares : chacun se gagne avec un trophée (voir badges.ts). Leur
+ * Les modèles rares : chacun se gagne avec un trophée (voir badges.ts), sauf le
+ * dernier, réservé à la collection complète. Leur
  * matière et leurs motifs sont peints dans board3d/rareLooks.ts.
  */
 export const RARES = [
@@ -87,10 +88,12 @@ export const RARES = [
     color: '#ff9a55',
     wink: 'Mélissa',
   },
+  // Aucun trophée ne la donne seul : il faut toute la collection (voir rewards.ts).
+  { id: 'diamant', label: 'Diamant', badge: null, color: '#d8f4ff' },
 ] as const satisfies {
   id: string
   label: string
-  badge: string
+  badge: string | null
   /** Sa couleur dans les titres et les lumières. */
   color: string
   /** Le joueur dont il s'inspire ; n'importe qui peut le gagner. */
@@ -102,7 +105,8 @@ export type Rare = (typeof RARES)[number]['id']
 export interface RareModel {
   id: Rare
   label: string
-  badge: string
+  /** Null : il faut la collection complète. */
+  badge: string | null
   color: string
   wink?: string
 }

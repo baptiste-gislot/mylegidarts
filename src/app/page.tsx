@@ -9,6 +9,7 @@ import { SetupNotice } from '@/components/SetupNotice'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import { useLiveMatches } from '@/lib/liveMatch'
 import { MIN_RANKED_GAMES } from '@/lib/ranking'
+import { titleOf } from '@/lib/rewards'
 import { flopLine } from '@/lib/trashTalk'
 import { monthKey, type PlayerMonthStats } from '@/lib/useLeague'
 
@@ -18,6 +19,7 @@ type Ranking = 'record' | 'moyenne' | 'flop'
 interface Line {
   playerId: string
   name: string
+  title: string | null
   best: number
   worst: number
   bestVolley: number
@@ -58,6 +60,7 @@ export default function ClassementPage() {
       return {
         playerId: player.id,
         name: player.name,
+        title: titleOf(player),
         best: Math.max(...own.map((s) => s.best_total)),
         worst: Math.min(...own.map((s) => s.worst_total)),
         bestVolley: Math.max(...own.map((s) => s.best_volley)),
@@ -227,6 +230,7 @@ export default function ClassementPage() {
                   <PlayerAvatar name={line.name} leader={index === 0 && ranking !== 'flop'} />
                   <span className="board__who">
                     <span className="board__name">{line.name}</span>
+                    {line.title && <span className="board__title">{line.title}</span>}
                     {pique !== null ? (
                       <span className="board__record board__record--pique">{pique}</span>
                     ) : (
@@ -274,6 +278,7 @@ export default function ClassementPage() {
                   <PlayerAvatar name={line.name} />
                   <span className="board__who">
                     <span className="board__name">{line.name}</span>
+                    {line.title && <span className="board__title">{line.title}</span>}
                     <span className="board__record">
                       {line.sessionsCount} défi{line.sessionsCount > 1 ? 's' : ''} sur{' '}
                       {MIN_RANKED_GAMES} pour être classé

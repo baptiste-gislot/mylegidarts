@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { stockSkin } from './dartSkins'
+import { BARE } from './rewards'
 import { type RecapLine, verdictOf } from './verdict'
 
 const line = (name: string, total: number, won = false): RecapLine => ({
   playerId: name,
   rank: 0,
   skin: stockSkin(0),
+  gear: BARE,
   name,
   people: [name],
   total,

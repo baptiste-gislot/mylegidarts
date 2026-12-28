@@ -1,4 +1,4 @@
--- Schéma complet MyLegiDarts (version 13).
+-- Schéma complet MyLegiDarts (version 16).
 -- Pour une installation neuve : exécuter ce fichier dans le SQL Editor.
 -- Pour une base existante : exécuter les fichiers de migrations/ dans l'ordre.
 
@@ -12,12 +12,22 @@ create table if not exists public.players (
   birthday text,
   -- Ses fléchettes : { shape, color, barrel, rare } (lib/dartSkins.ts).
   dart jsonb,
+  -- Sa panoplie : { title, board, impact, entrance, crown } (lib/rewards.ts).
+  gear jsonb,
+  -- Les récompenses qu'on lui a remises : ["title:fine-lame", …].
+  rewards jsonb,
+  -- Le jour où il a réuni toute la collection (mur des légendes).
+  legend_at timestamptz,
   created_at timestamptz not null default now(),
   constraint players_name_unique unique (name),
   constraint players_birthday_check
     check (birthday ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
   constraint players_dart_check
-    check (jsonb_typeof(dart) = 'object' and pg_column_size(dart) < 500)
+    check (jsonb_typeof(dart) = 'object' and pg_column_size(dart) < 500),
+  constraint players_gear_check
+    check (jsonb_typeof(gear) = 'object' and pg_column_size(gear) < 500),
+  constraint players_rewards_check
+    check (jsonb_typeof(rewards) = 'array' and pg_column_size(rewards) < 4000)
 );
 
 -- Un tournoi ne stocke que ce qui ne se déduit pas des parties : sa
@@ -219,8 +229,8 @@ create table if not exists public.schema_version (
 );
 alter table public.schema_version enable row level security;
 create policy "version open read" on public.schema_version for select using (true);
-insert into public.schema_version (id, version) values (1, 15)
-on conflict (id) do update set version = greatest(schema_version.version, 15);
+insert into public.schema_version (id, version) values (1, 16)
+on conflict (id) do update set version = greatest(schema_version.version, 16);
 
 -- ---------- Signatures sonores (storage) ----------
 -- Bucket public : le MP3 de chaque joueur se lit par URL directe.

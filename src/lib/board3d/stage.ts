@@ -4,10 +4,14 @@ import { type DartSkin, skinColor, stockSkin } from '@/lib/dartSkins'
 import type { Prank } from '@/lib/eggs'
 import { type FrameReport, frameReport } from '@/lib/frameStats'
 import { dartAt, FLIGHT_MS, type Impact } from '@/lib/realBoard'
+import type { BoardId, Gear, ImpactId, Outfit } from '@/lib/rewards'
 import { type Dart, dartValue } from '@/lib/scoring'
+import { FACE_LOOKS, STUDIO_FACE } from './boardLooks'
 import { createDartKit, type DartModel } from './dartModel'
 import { buildDecor } from './decor'
 import { buildFace } from './face'
+import { buildImpactFx } from './impactFx'
+import { buildPageants, type PageantId } from './pageants'
 import { dismantle, roomEnvironment } from './room'
 import { MM } from './units'
 
@@ -17,12 +21,21 @@ export type Level = (typeof LEVELS)[number]
 
 export type Ceremony = 'entree' | 'sacre' | 'pique'
 
+/** Qui tient la vedette d'un temps fort, et la mise en scène qu'il a gagnée. */
+export interface Star extends Pick<Outfit, 'skin'> {
+  /** Sa cible habille la salle le temps de la cérémonie. */
+  board?: BoardId | null
+  style?: PageantId | null
+}
+
 export interface BenchLine {
   level: Level
   /** Saisie : le curseur balaie la cible pendant que trois fléchettes se plantent. */
   aiming: FrameReport | null
   /** Ralenti : caméra en mouvement, au plus près puis en plan large. */
   replay: FrameReport | null
+  /** Passage de main : la salle change trois fois de suite. */
+  change: FrameReport | null
 }
 
 export interface StageOptions {
@@ -54,13 +67,25 @@ export interface Stage {
   setLevel: (level: Level) => void
   /**
    * Met la cible dans cet état : les nouvelles fléchettes arrivent en vol
-   * (sauf `instant`), celles qui n'y sont plus sont retirées.
+   * (sauf `instant`), celles qui n'y sont plus sont retirées. Chacune fait
+   * l'effet d'impact de qui la lance.
    */
-  show: (impacts: Impact[], skin: DartSkin, instant?: boolean) => void
+  show: (
+    impacts: Impact[],
+    thrown: Pick<Outfit, 'skin'> & Partial<Outfit>,
+    instant?: boolean,
+  ) => void
   /** Même chose pour les fléchettes d'un fantôme : translucides, sans bruit ni ralenti. */
   haunt: (impacts: Impact[], skin: DartSkin, instant?: boolean) => void
-  /** La main passe : la caméra se décale puis revient de face, le plateau s'éclaire. */
-  handOver: (skin: DartSkin) => void
+  /**
+   * La main passe : la caméra se décale puis revient de face, le plateau
+   * s'éclaire. Si le suivant a sa cible, la salle change dans le noir, à mi-chemin.
+   */
+  handOver: (outfit: Outfit) => void
+  /** Fabrique d'avance ce que portent ces joueurs : s'en servir ne coûte plus rien. */
+  prepare: (gears: Partial<Gear>[]) => Promise<void>
+  /** Met aussitôt cette cible en place, sa salle avec ; null rend celle du plateau. */
+  dress: (board: BoardId | null) => void
   /** Rejoue la dernière fléchette plantée, façon réalisation TV. Faux si rien à rejouer. */
   replay: () => boolean
   /** Rend l'image à la partie avant la fin du ralenti. */
@@ -69,15 +94,17 @@ export interface Stage {
    * Les temps forts : « entree » traverse la salle éteinte jusqu'à la cible, qui
    * s'allume et finit de face, prête à jouer ; « sacre » tourne autour de la cible
    * dans la couleur des fléchettes du vainqueur ; « pique » cadre une fléchette du dernier qui se
-   * décroche.
+   * décroche. Null rend la salle à la partie.
    */
-  ceremony: (kind: Ceremony | null, skin?: DartSkin) => void
+  ceremony: (kind: Ceremony | null, star?: Star) => void
   /** Un clin d'œil du plateau, qui finit toujours cible en place ; null l'interrompt. */
   prank: (kind: Prank | null) => void
   /** Rendu en gros pixels ; la visée garde toute sa précision. */
   setRetro: (on: boolean) => void
   /** Passe au plan suivant du décor d'attente. */
   shot: (index: number) => void
+  /** Hors de l'écran, le plateau ne se dessine plus. */
+  pause: (on: boolean) => void
   bench: (onLevel: (level: Level) => void) => Promise<BenchLine[] | null>
   dispose: () => void
 }
@@ -90,6 +117,7 @@ interface PlantedDart {
   landed: boolean
   /** Une fléchette de fantôme. */
   spectral: boolean
+  effect: ImpactId | null
 }
 
 const FOV = 28
@@ -104,6 +132,8 @@ const GHOST_LAG_S = 0.14
 const RETIRE_S = 0.3
 /** Durée du mouvement de caméra entre deux tours. */
 const HANDOVER_S = 1.2
+/** À ce point du mouvement, la salle est noire : c'est là qu'elle change. */
+const DARK_AT = 0.42
 const WOBBLE_S = 0.7
 /** Au-delà de la cible, le curseur redevient une flèche ordinaire. */
 const AIM_REACH = 2.45
@@ -113,6 +143,8 @@ const LABEL_GAP = 30
 /** Éclairage du plateau : le projecteur de la cible et la lumière de la salle. */
 const KEY_LIGHT = 3.4
 const ROOM_LIGHT = 0.42
+
+const DUSK = '#060a1c'
 
 /** L'entrée d'un joueur : durée de la traversée, et moment où la cible s'allume. */
 const ENTRANCE_S = 4
@@ -145,6 +177,9 @@ const RETRO_RATIO = 0.22
 
 const REPLAY = { throwAt: 0.45, flight: 1.5, cut: 2.75, end: 4.5 }
 
+/** Les cibles que le test de fluidité enchaîne : les plus chargées. */
+const BENCH_BOARDS: BoardId[] = ['volcan', 'horlogerie', 'finale']
+
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 /** Le décor trop lourd pour ce poste reste écarté d'une partie à l'autre. */
@@ -172,7 +207,9 @@ export function createStage(options: StageOptions): Stage {
   const gpu = String(gl.getParameter(debugInfo ? debugInfo.UNMASKED_RENDERER_WEBGL : gl.RENDERER))
 
   const scene = new THREE.Scene()
-  scene.background = new THREE.Color('#060a1c')
+  const dusk = new THREE.Color(DUSK)
+  const backdrop = dusk.clone()
+  scene.background = backdrop
   const environment = roomEnvironment(renderer)
   scene.environment = environment.texture
   scene.environmentIntensity = ROOM_LIGHT
@@ -194,7 +231,10 @@ export function createStage(options: StageOptions): Stage {
   /** La cible et ses fléchettes, d'un bloc : c'est ce que les clins d'œil bousculent. */
   const rig = new THREE.Group()
   rig.add(face.group)
-  scene.add(rig, decor.group)
+  const fx = buildImpactFx()
+  rig.add(fx.group)
+  const pageants = buildPageants()
+  scene.add(rig, decor.group, pageants.group)
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60)
   const facePosition = new THREE.Vector3(0, 0, 13)
@@ -270,7 +310,7 @@ export function createStage(options: StageOptions): Stage {
   function setLevel(next: Level) {
     level = next
     recent.length = 0
-    decor.extras.visible = level === 'complet'
+    decor.showExtras(level === 'complet')
     key.castShadow = level !== 'minimal'
     const size = level === 'complet' ? 2048 : 1024
     if (key.shadow.mapSize.x !== size) {
@@ -339,7 +379,13 @@ export function createStage(options: StageOptions): Stage {
 
   /* ---------- Fléchettes ---------- */
 
-  function plant(impact: Impact, skin: DartSkin, instant = calm, spectral = false): PlantedDart {
+  function plant(
+    impact: Impact,
+    skin: DartSkin,
+    instant = calm,
+    spectral = false,
+    effect: ImpactId | null = null,
+  ): PlantedDart {
     const model = kit.build(skin, spectral)
     rig.add(model.pivot)
     return {
@@ -349,6 +395,7 @@ export function createStage(options: StageOptions): Stage {
       duration: instant ? 0 : FLIGHT_S,
       landed: instant && !calm,
       spectral,
+      effect,
     }
   }
 
@@ -390,12 +437,15 @@ export function createStage(options: StageOptions): Stage {
     return { kept, missing }
   }
 
-  function show(impacts: Impact[], skin: DartSkin, instant = false) {
+  const show: Stage['show'] = (impacts, { skin, impact: effect = null }, instant = false) => {
     endReplay()
     const { kept, missing } = reconcile(darts, impacts)
     // Une fléchette arrive : la caméra est aussitôt de face.
     if (missing.length > 0) handOverStart = null
-    darts = [...kept, ...missing.map((impact) => plant(impact, skin, instant || calm))]
+    darts = [
+      ...kept,
+      ...missing.map((impact) => plant(impact, skin, instant || calm, false, effect)),
+    ]
   }
 
   function haunt(impacts: Impact[], skin: DartSkin, instant = false) {
@@ -410,6 +460,9 @@ export function createStage(options: StageOptions): Stage {
     if (dart.sector !== 0) {
       const color = dart.sector === 25 || dart.mult === 3 ? '#ffd23f' : '#5f7dff'
       decor.pulse(color, Math.min(1.2, 0.3 + dartValue(dart) / 60), now)
+    }
+    if (entry.effect && !calm) {
+      fx.fire(entry.effect, dart.x * MM, dart.y * MM, now, level !== 'complet')
     }
     if (!benching) options.onHit?.(entry.impact)
   }
@@ -479,26 +532,141 @@ export function createStage(options: StageOptions): Stage {
     if (!benching) options.onReplay?.(false)
   }
 
-  let finale: { kind: Ceremony; color: string; start: number; pulsed: number } | null = null
+  let finale: {
+    kind: Ceremony
+    color: string
+    start: number
+    pulsed: number
+    style: PageantId | null
+  } | null = null
   let slipping: PlantedDart | null = null
+
+  /** L'éclairage de la salle en place, 1 pour celui du plateau. */
+  let rest = { key: 1, ambient: 1, color: KEY_COLOR }
 
   /** Allume la cible, de la pénombre (0) au plein feu (1). */
   function light(share: number) {
-    key.intensity = KEY_LIGHT * THREE.MathUtils.lerp(0.04, 1, share)
-    scene.environmentIntensity = ROOM_LIGHT * THREE.MathUtils.lerp(0.25, 1, share)
+    key.intensity = KEY_LIGHT * rest.key * THREE.MathUtils.lerp(0.04, 1, share)
+    scene.environmentIntensity = ROOM_LIGHT * rest.ambient * THREE.MathUtils.lerp(0.25, 1, share)
   }
 
-  function ceremony(kind: Ceremony | null, skin: DartSkin = stockSkin(0)) {
+  /** La cible en place, et celle qui attend le noir pour entrer. */
+  let worn: BoardId | null = null
+  let coming: BoardId | null | undefined
+  /** La cible du joueur dont c'est le tour, à remettre après une cérémonie. */
+  let home: BoardId | null = null
+
+  function dress(board: BoardId | null) {
+    home = board
+    wear(board)
+  }
+
+  function wear(board: BoardId | null) {
+    coming = undefined
+    blackout(1)
+    if (board === worn) return
+    worn = board
+    face.dress(board ? FACE_LOOKS[board] : STUDIO_FACE)
+    const room = decor.dress(board)
+    dusk.set(room?.dusk ?? DUSK)
+    backdrop.copy(dusk)
+    rest = {
+      key: room?.key.power ?? 1,
+      ambient: room?.ambient ?? 1,
+      color: room?.key.color ?? KEY_COLOR,
+    }
+    key.color.set(rest.color)
+    light(1)
+    renderer.shadowMap.needsUpdate = true
+  }
+
+  /** Éteint toute la salle (0), le temps d'en changer, puis la rallume (1). */
+  function blackout(share: number) {
+    light(share)
+    decor.dim(share)
+    backdrop.copy(dusk).multiplyScalar(share)
+  }
+
+  /** La salle s'éteint, change à mi-chemin, se rallume. */
+  function moveDressing() {
+    if (handOverStart === null) {
+      if (coming !== undefined) wear(coming)
+      else if (!relit) blackout(1)
+      relit = true
+      return
+    }
+    const t = (now - handOverStart) / HANDOVER_S
+    if (coming !== undefined) {
+      if (t < DARK_AT) {
+        blackout(1 - THREE.MathUtils.smoothstep(t, 0.08, DARK_AT))
+        return
+      }
+      wear(coming)
+      relit = false
+    }
+    if (relit) return
+    const share = THREE.MathUtils.smoothstep(t, DARK_AT, 0.9)
+    blackout(share)
+    if (share === 1) relit = true
+  }
+  let relit = true
+
+  function handOver({ skin, board }: Outfit) {
+    if (!calm) handOverStart = now
+    home = board
+    if (board !== worn) coming = board
+    decor.pulse(skinColor(skin), 0.55, now)
+  }
+
+  async function prepare(gears: Partial<Gear>[]) {
+    const boards = new Set(gears.flatMap(({ board }) => board ?? []))
+    const effects = new Set(gears.flatMap(({ impact }) => impact ?? []))
+    const styles = new Set(
+      gears.flatMap(({ entrance, crown }) => [entrance ?? [], crown ?? []].flat()),
+    )
+    for (const effect of effects) renderer.initTexture(fx.prepare(effect))
+    for (const style of styles)
+      for (const image of pageants.prepare(style)) renderer.initTexture(image)
+    for (const board of boards) {
+      const textures = [...face.prepare(FACE_LOOKS[board]), ...decor.prepare(board)]
+      for (const texture of textures) renderer.initTexture(texture)
+      // Peindre une salle prend un instant : on rend la main entre deux.
+      await wait(0)
+      if (disposed) return
+    }
+    if (boards.size + effects.size + styles.size > 0) renderer.compile(scene, camera)
+  }
+
+  function ceremony(kind: Ceremony | null, star: Star = { skin: stockSkin(0) }) {
+    const { skin, board, style = null } = star
     endReplay()
+    if (kind === null) wear(home)
+    else if (board !== undefined) wear(board)
+    pageants.play(calm ? null : kind && style, skinColor(skin), now)
+    decor.hideCrowd(kind === 'entree' && style === 'tapis')
     if (slipping) remove(slipping)
     slipping = null
-    finale = kind && { kind, color: skinColor(skin), start: now, pulsed: Number.NEGATIVE_INFINITY }
-    light(1)
+    finale = kind && {
+      kind,
+      color: skinColor(skin),
+      start: now,
+      pulsed: Number.NEGATIVE_INFINITY,
+      style,
+    }
+    blackout(1)
     if (kind !== 'pique') return
     decor.cheerUntil(now)
     const model = kit.build(skin)
     rig.add(model.pivot)
-    slipping = { model, impact: SLIP.spot, start: now, duration: 0, landed: true, spectral: false }
+    slipping = {
+      model,
+      impact: SLIP.spot,
+      start: now,
+      duration: 0,
+      landed: true,
+      spectral: false,
+      effect: null,
+    }
     // Les fléchettes de la partie laissent la cible au dernier.
     for (const dart of [...darts, ...ghosts]) retire(dart)
     darts = []
@@ -511,7 +679,10 @@ export function createStage(options: StageOptions): Stage {
     if (finale.kind === 'entree') {
       if (calm) return
       const age = now - finale.start
-      light(THREE.MathUtils.smoothstep(age, ...ENTRANCE_LIT))
+      const share = THREE.MathUtils.smoothstep(age, ...ENTRANCE_LIT)
+      light(share)
+      // Une salle gagnée brille d'elle-même : elle s'éteint avec la cible.
+      if (worn) decor.dim(THREE.MathUtils.lerp(0.22, 1, share))
       if (age < ENTRANCE_S) decor.cheerUntil(now + 0.6)
       if (age < ENTRANCE_LIT[1] && now - finale.pulsed > CROWN_PULSE_S) {
         finale.pulsed = now
@@ -546,7 +717,7 @@ export function createStage(options: StageOptions): Stage {
     prank = kind && !calm ? { kind, start: now, beat: -1 } : null
     rig.position.set(0, 0, 0)
     rig.rotation.set(0, 0, 0)
-    key.color.set(KEY_COLOR)
+    key.color.set(rest.color)
     light(1)
     renderer.shadowMap.needsUpdate = true
   }
@@ -587,7 +758,7 @@ export function createStage(options: StageOptions): Stage {
       decor.cheerUntil(now + 0.4)
       const past = FLASHES.filter((at) => at <= age)
       const since = age - (past.at(-1) ?? -9)
-      key.intensity = KEY_LIGHT * (1 + 0.9 * Math.exp(-since * 9))
+      key.intensity = KEY_LIGHT * rest.key * (1 + 0.9 * Math.exp(-since * 9))
       if (past.length > 0 && beat(past.length)) decor.pulse('#dfe6ff', 0.7, now)
     }
     renderer.shadowMap.needsUpdate = true
@@ -634,7 +805,8 @@ export function createStage(options: StageOptions): Stage {
         // Du fond de la salle, par-dessus les têtes, jusqu'à la ligne de tir.
         const k = THREE.MathUtils.smootherstep(now - finale.start, 0, ENTRANCE_S)
         framing = k
-        from.set(-4.2, -1.3, facePosition.z * 1.35)
+        if (finale.style === 'tapis') from.set(0, -1.55, facePosition.z * 1.3)
+        else from.set(-4.2, -1.3, facePosition.z * 1.35)
         camera.position.lerpVectors(from, facePosition, k)
       }
     } else if (finale?.kind === 'sacre') {
@@ -710,7 +882,7 @@ export function createStage(options: StageOptions): Stage {
   }
 
   let drawnAt = 0
-  renderer.setAnimationLoop((time: number) => {
+  const loop = (time: number) => {
     const next = time / 1000
     const delta = (next - now) * 1000
     now = next
@@ -723,16 +895,20 @@ export function createStage(options: StageOptions): Stage {
     if (options.ambient && now - drawnAt < AMBIENT_FRAME_S) return
     drawnAt = now
 
+    moveDressing()
     moveCamera()
     for (const entry of darts) moveDart(entry)
     for (const entry of ghosts) moveDart(entry)
     moveLeaving()
+    fx.update(now)
     moveCeremony()
+    pageants.update(now, level !== 'complet')
     movePrank()
     decor.update(now)
     aim()
     renderer.render(scene, camera)
-  })
+  }
+  renderer.setAnimationLoop(loop)
 
   function clear() {
     setPrank(null)
@@ -754,6 +930,8 @@ export function createStage(options: StageOptions): Stage {
     document.addEventListener('visibilitychange', onHidden)
     benching = true
     options.onAim(null, 0, 0)
+    const wornBefore = worn
+    await prepare(BENCH_BOARDS.map((board) => ({ board })))
     const lines: BenchLine[] = []
     for (const tested of LEVELS) {
       if (interrupted || disposed) break
@@ -778,13 +956,24 @@ export function createStage(options: StageOptions): Stage {
       sampler = []
       await wait(REPLAY.end * 1000)
       const replay = frameReport(sampler)
+
+      await wait(300)
+      if (disposed) return null
+      sampler = []
+      for (const board of BENCH_BOARDS) {
+        handOver({ skin: stockSkin(0), board, impact: null })
+        await wait(HANDOVER_S * 1000 + 200)
+      }
+      const change = frameReport(sampler)
       sampler = null
-      lines.push({ level: tested, aiming, replay })
+      dress(null)
+      lines.push({ level: tested, aiming, replay, change })
     }
     document.removeEventListener('visibilitychange', onHidden)
     if (disposed) return null
     clear()
     benching = false
+    dress(wornBefore)
     setLevel(before)
     return interrupted ? null : lines
   }
@@ -803,10 +992,9 @@ export function createStage(options: StageOptions): Stage {
     setLevel,
     show,
     haunt,
-    handOver: (skin) => {
-      if (!calm) handOverStart = now
-      decor.pulse(skinColor(skin), 0.55, now)
-    },
+    handOver,
+    prepare,
+    dress,
     replay: startReplay,
     cutReplay: endReplay,
     ceremony,
@@ -820,6 +1008,7 @@ export function createStage(options: StageOptions): Stage {
       shot.index = index
       shot.start = now
     },
+    pause: (on) => renderer.setAnimationLoop(on ? null : loop),
     bench,
     dispose: () => {
       disposed = true

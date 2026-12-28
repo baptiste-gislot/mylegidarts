@@ -106,6 +106,52 @@ function clover(easel: Easel, x: number, y: number, size: number, leaf: Ink, vei
 }
 
 export const PRESTIGE_ART = {
+  /** Une table de diamant : des facettes qui prennent la lumière une à une. */
+  diamant: (easel) => {
+    ground(easel, '#f6fdff', '#8fcfee', { rough: 0.05, metal: 0.55 })
+    const roll = dice(91)
+    const [cx, cy] = [WIDTH / 2, HEIGHT / 2]
+    const tones = ['#ffffff', '#cfeefc', '#a4dcf4', '#e6f8ff', '#7cc4e8', '#d9ccff']
+    const ring = (count: number, rx: number, ry: number, shift = 0) =>
+      Array.from({ length: count }, (_, i) => {
+        const angle = ((i + shift) / count) * Math.PI * 2
+        return [cx + Math.cos(angle) * rx, cy + Math.sin(angle) * ry] as const
+      })
+    const facet = (...points: (readonly [number, number])[]) => {
+      const tone = tones[Math.floor(roll() * tones.length)]
+      easel.fill(poly(points), {
+        color: tone,
+        rough: 0.03,
+        metal: 0.5,
+        height: 0.35 + roll() * 0.4,
+      })
+      easel.line(poly(points), 1.6, { color: 'rgba(255, 255, 255, 0.9)', rough: 0.02, metal: 1 })
+    }
+    const table = ring(8, 52, 124)
+    const belt = ring(8, 104, 244, 0.5)
+    const rim = ring(16, 190, 430)
+    for (let i = 0; i < 8; i++) {
+      const next = (i + 1) % 8
+      facet(table[i], table[next], belt[i])
+      facet(belt[i], table[next], belt[next])
+      facet(belt[i], rim[i * 2 + 1], rim[(i * 2 + 2) % 16])
+      facet(belt[i], rim[i * 2 + 1], rim[i * 2])
+      facet(belt[i], rim[(i * 2 + 2) % 16], belt[next])
+    }
+    easel.fill(poly(table), {
+      color: easel.blend([cx - 50, cy - 120], [cx + 50, cy + 120], '#ffffff', '#bfe8fa', '#ffffff'),
+      rough: 0.02,
+      metal: 0.6,
+      height: 0.8,
+    })
+    for (const [x, y, size] of [
+      [92, 214, 26],
+      [170, 402, 18],
+      [204, 120, 13],
+    ]) {
+      easel.fill(star(x, y, size, 4, 0.12), { color: '#ffffff', rough: 0.02 })
+    }
+  },
   /** Un lingot gravé d'un soleil. */
   or: (easel) => {
     easel.fill(wholeFace(), {

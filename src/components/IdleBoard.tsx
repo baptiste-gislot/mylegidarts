@@ -109,19 +109,19 @@ export function IdleBoard({
           clearInterval(timer)
           timer = setInterval(auto, THROW_MS)
         }
-        stage?.show(volley, skin())
+        stage?.show(volley, { skin: skin() })
       }
       timer = setInterval(auto, THROW_MS)
       throwRef.current = () => {
         if (!playing || volley.length === DARTS_PER_VOLLEY) {
-          stage?.show([], skin())
+          stage?.show([], { skin: skin() })
           volley = []
           turn += 1
         }
         if (!playing) stage?.shot(CLOSE_SHOT)
         playing = true
         add()
-        stage?.show(volley, skin())
+        stage?.show(volley, { skin: skin() })
         setFun(volley)
         clearInterval(timer)
         timer = setInterval(auto, FUN_MS)

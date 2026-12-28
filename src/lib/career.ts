@@ -10,7 +10,6 @@ import {
   type TournamentSession,
   type TournamentView,
 } from './tournament'
-import type { DuelStatRow } from './useLeague'
 
 /** Une session de défi sans pouvoirs, vue par son seul joueur. */
 export interface ChallengeSession {
@@ -40,7 +39,6 @@ export const playedTournaments = (
 export interface CareerInput {
   /** Ses défis sans pouvoirs, du plus ancien au plus récent. */
   sessions: ChallengeSession[]
-  duels: DuelStatRow[]
   playerId: string
   /** Toutes les sessions de ses parties, tous jeux, adversaires compris. */
   games: PlayedGame[]
@@ -66,6 +64,12 @@ export interface Contest {
   margin: number
 }
 
+/** Le bilan des duels contre un même joueur, comme la vue duel_stats. */
+export interface Duel {
+  wins: number
+  losses: number
+}
+
 /** Jusqu'où il est allé dans un tournoi, du premier pas au titre. */
 export const STAGES = ['engage', 'qualifie', 'finaliste', 'champion'] as const
 export type Stage = (typeof STAGES)[number]
@@ -86,7 +90,8 @@ export interface Career {
   gameKinds: Set<string>
   /** Date et heure de chacune de ses parties, à Paris. */
   moments: Moment[]
-  duels: DuelStatRow[]
+  /** Son bilan contre chacun de ses adversaires, en duel. */
+  duels: Duel[]
   /** Les étapes atteintes, tous tournois confondus. */
   stages: Set<Stage>
 }
@@ -191,6 +196,29 @@ export function ledThroughout({ mine, others }: Contest): boolean {
   return running(mine).every((sum, i) => theirs.every((run) => sum > (run[i] ?? 0)))
 }
 
+/** Le bilan contre chaque adversaire après chacun des duels, dans l'ordre où ils ont été joués. */
+function* duelHistory(contests: Contest[]): Generator<Map<string, Duel>> {
+  const record = new Map<string, Duel>()
+  for (const { others, result } of contests) {
+    if (others.length !== 1) continue
+    const { wins, losses } = record.get(others[0].player_id) ?? { wins: 0, losses: 0 }
+    record.set(others[0].player_id, {
+      wins: wins + (result === 1 ? 1 : 0),
+      losses: losses + (result === -1 ? 1 : 0),
+    })
+    yield record
+  }
+}
+
+/** A-t-il mené tous ses face-à-face à un moment, contre au moins deux joueurs ? */
+export function ledEveryDuel(contests: Contest[]): boolean {
+  for (const record of duelHistory(contests)) {
+    if (record.size >= 2 && [...record.values()].every(({ wins, losses }) => wins > losses))
+      return true
+  }
+  return false
+}
+
 /** A-t-il gagné un duel après au moins `losses` défaites de suite contre le même joueur ? */
 export function tookRevenge(contests: Contest[], losses: number): boolean {
   const streaks = new Map<string, number>()
@@ -267,7 +295,7 @@ export function careerOf(input: CareerInput, since?: string): Career {
     games: own,
     gameKinds: new Set(own.map(gameKey)),
     moments: own.map((game) => momentOf(game.created_at)),
-    duels: input.duels,
+    duels: [...([...duelHistory(contests)].at(-1)?.values() ?? [])],
     stages: new Set(stages),
   }
 }

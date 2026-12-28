@@ -6,6 +6,7 @@ import type { BenchLine, Level, Stage } from '@/lib/board3d/stage'
 import { stockSkin } from '@/lib/dartSkins'
 import type { FrameReport } from '@/lib/frameStats'
 import type { Impact } from '@/lib/realBoard'
+import { BOARDS, type BoardId, IMPACTS, type ImpactId } from '@/lib/rewards'
 import { DARTS_PER_VOLLEY, dartLabel, dartValue, PERFECT_VOLLEY, sessionTotal } from '@/lib/scoring'
 import { thock } from '@/lib/sound'
 import './cible-3d.css'
@@ -39,25 +40,28 @@ export default function Cible3DPage() {
   const [status, setStatus] = useState<Status>('chargement')
   const [throws, setThrows] = useState<Throw[]>([])
   const [level, setLevel] = useState<Level>('complet')
+  const [board, setBoard] = useState<BoardId | null>(null)
   const [replaying, setReplaying] = useState(false)
   const [fps, setFps] = useState(0)
   const [benchLevel, setBenchLevel] = useState<Level | null>(null)
   const [report, setReport] = useState<BenchLine[] | 'interrompu' | null>(null)
   const [machine, setMachine] = useState({ gpu: '', resolution: '' })
 
+  const impactRef = useRef<ImpactId | null>(null)
+
   function record(next: Throw[]) {
     throwsRef.current = next
     setThrows(next)
     stageRef.current?.show(
       next.flatMap((entry) => entry ?? []),
-      SKIN,
+      { skin: SKIN, impact: impactRef.current },
     )
   }
 
   /** Ajoute un lancer ; une volée pleine se retire de la cible au lancer suivant. */
   function addThrow(entry: Throw) {
     const full = throwsRef.current.length === DARTS_PER_VOLLEY
-    if (full) stageRef.current?.show([], SKIN)
+    if (full) stageRef.current?.show([], { skin: SKIN })
     if (!entry) thock('miss')
     record([...(full ? [] : throwsRef.current), entry])
   }
@@ -144,6 +148,14 @@ export default function Cible3DPage() {
     stageRef.current?.setLevel(next)
   }
 
+  /** Passe la main à un joueur qui porte cette cible, comme en partie. */
+  async function chooseBoard(next: BoardId | null) {
+    setBoard(next)
+    record([])
+    if (next) await stageRef.current?.prepare([{ board: next }])
+    stageRef.current?.handOver({ skin: SKIN, board: next, impact: null })
+  }
+
   async function runBench() {
     const stage = stageRef.current
     if (!stage) return
@@ -200,6 +212,41 @@ export default function Cible3DPage() {
               </button>
             ))}
           </fieldset>
+          <label className="plateau__pick">
+            Cible
+            <select
+              value={board ?? ''}
+              disabled={!ready || busy}
+              onChange={(e) =>
+                void chooseBoard(BOARDS.find(({ id }) => id === e.target.value)?.id ?? null)
+              }
+            >
+              <option value="">Plateau</option>
+              {BOARDS.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="plateau__pick">
+            Impact
+            <select
+              disabled={!ready || busy}
+              onChange={(e) => {
+                const impact = IMPACTS.find(({ id }) => id === e.target.value)?.id ?? null
+                impactRef.current = impact
+                void stageRef.current?.prepare([{ impact }])
+              }}
+            >
+              <option value="">Sans effet</option>
+              {IMPACTS.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
           <Link href="/" className="plateau__quit">
             Quitter
           </Link>
@@ -252,7 +299,7 @@ export default function Cible3DPage() {
       {replaying && <p className="plateau__live">Ralenti · cliquez pour couper</p>}
       {benchLevel && (
         <p className="plateau__live">
-          Test en cours, décor {benchLevel} · ne touchez à rien pendant 25 secondes
+          Test en cours, décor {benchLevel} · ne touchez à rien pendant 40 secondes
         </p>
       )}
 
@@ -269,6 +316,7 @@ export default function Cible3DPage() {
                     <th scope="col">Décor</th>
                     <th scope="col">Saisie</th>
                     <th scope="col">Ralenti</th>
+                    <th scope="col">Changement</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -280,6 +328,9 @@ export default function Cible3DPage() {
                       </td>
                       <td>
                         <Measure value={line.replay} />
+                      </td>
+                      <td>
+                        <Measure value={line.change} />
                       </td>
                     </tr>
                   ))}
@@ -317,10 +368,14 @@ function Measure({ value }: { value: FrameReport | null }) {
 function verdict(lines: BenchLine[], software: boolean): string {
   if (software) return 'Pas de carte graphique active : la 3D est calculée au processeur'
   const best = lines.find(
-    (line) => line.aiming?.smoothness === 'fluide' && line.replay?.smoothness === 'fluide',
+    (line) =>
+      line.aiming?.smoothness === 'fluide' &&
+      line.replay?.smoothness === 'fluide' &&
+      line.change?.smoothness === 'fluide',
   )
   if (best) return `Fluide avec le décor ${best.level}`
   const playable = lines.find((line) => line.aiming?.smoothness === 'fluide')
-  if (playable) return `Saisie fluide en décor ${playable.level}, ralentis à alléger`
+  if (playable)
+    return `Saisie fluide en décor ${playable.level}, ralentis et changements de cible à alléger`
   return 'Pas assez fluide sur ce poste'
 }

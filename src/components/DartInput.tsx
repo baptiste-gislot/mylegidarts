@@ -1,19 +1,11 @@
 'use client'
 
-import { type Ref, useState, useSyncExternalStore } from 'react'
-import type { DartSkin } from '@/lib/dartSkins'
+import { type Ref, useState } from 'react'
 import { BOARD_SECTORS } from '@/lib/heatmap'
+import type { Gear, Outfit } from '@/lib/rewards'
 import type { Dart } from '@/lib/scoring'
+import { isDesk, useDesk } from '@/lib/useDesk'
 import { Board3D, type BoardHandle, type GhostDarts } from './Board3D'
-
-/** Un poste à souris : le même critère que la mise en page du plateau (globals.css). */
-const DESK = '(hover: hover) and (pointer: fine) and (min-width: 900px)'
-const subscribeDesk = (onChange: () => void) => {
-  const query = window.matchMedia(DESK)
-  query.addEventListener('change', onChange)
-  return () => query.removeEventListener('change', onChange)
-}
-const isDesk = () => window.matchMedia(DESK).matches
 
 /** Charge la 3D d'avance, pendant qu'on choisit le jeu et les joueurs. */
 export function preloadBoard(): void {
@@ -29,8 +21,9 @@ interface DartInputProps {
   lastVolley: { player: number; darts: Dart[] } | null
   /** Rang du joueur à la cible. */
   thrower: number
-  /** Les fléchettes de chacun, dans l'ordre de passage. */
-  skins: DartSkin[]
+  /** Ce que chacun porte à la cible, dans l'ordre de passage. */
+  outfits: Outfit[]
+  gears: Gear[]
   ghost?: GhostDarts | null
   onThrow: (dart: Dart) => void
   onUndo: () => void
@@ -47,13 +40,14 @@ export function DartInput({
   volley,
   lastVolley,
   thrower,
-  skins,
+  outfits,
+  gears,
   ghost,
   onThrow,
   onUndo,
   undoDisabled,
 }: DartInputProps) {
-  const desk = useSyncExternalStore(subscribeDesk, isDesk, () => false)
+  const desk = useDesk()
   const [failed, setFailed] = useState(false)
   const extras = (
     <div className="dart-extras">
@@ -79,7 +73,8 @@ export function DartInput({
             volley={volley}
             lastVolley={lastVolley}
             thrower={thrower}
-            skins={skins}
+            outfits={outfits}
+            gears={gears}
             ghost={ghost}
             onThrow={onThrow}
             onFail={() => setFailed(true)}

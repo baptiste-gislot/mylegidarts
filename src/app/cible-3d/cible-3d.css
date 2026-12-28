@@ -111,6 +111,23 @@
   border: none;
 }
 
+.plateau__pick {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-footnote);
+}
+
+.plateau__pick select {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: rgba(28, 39, 88, 0.86);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+
 .plateau__levels legend {
   position: absolute;
   width: 1px;
