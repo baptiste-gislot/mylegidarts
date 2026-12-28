@@ -19,19 +19,19 @@ function codeError(message: string): string {
   return message.includes('code invalide') ? 'Code de suppression incorrect.' : message
 }
 
-/** Tous les tournois, le plus récent d'abord, tenus à jour en direct. */
+/** Tous les tournois, le plus récent d'abord. */
+export const loadTournaments = async () =>
+  unwrap(
+    await supabase!.from('tournaments').select('*').order('created_at', { ascending: false }),
+  ) as TournamentRow[]
+
+/** Les mêmes, tenus à jour en direct. */
 export function useTournaments() {
   const {
     data: tournaments,
     error,
     reload,
-  } = useLiveQuery('tournois', {
-    tables: ['tournaments'],
-    load: async () =>
-      unwrap(
-        await supabase!.from('tournaments').select('*').order('created_at', { ascending: false }),
-      ) as TournamentRow[],
-  })
+  } = useLiveQuery('tournois', { tables: ['tournaments'], load: loadTournaments })
 
   async function createTournament(
     name: string,
@@ -73,21 +73,24 @@ export function useTournaments() {
 
 export type TournamentPart = TournamentSession & { tournament_id: string }
 
-/** Les parties rattachées à un tournoi, tous tournois confondus, tenues à jour en direct. */
+/** Les parties rattachées à un tournoi, tous tournois confondus. */
+export const loadTournamentSessions = async () =>
+  unwrap(
+    await fetchAll<TournamentPart>((from, to) =>
+      supabase!
+        .from('sessions')
+        .select('player_id, total, won, tournament_id, tournament_slot, created_at')
+        .not('tournament_id', 'is', null)
+        .order('id')
+        .range(from, to),
+    ),
+  )
+
+/** Les mêmes, tenues à jour en direct. */
 export function useTournamentSessions() {
   const { data: sessions, error } = useLiveQuery('parties-de-tournoi', {
     tables: ['sessions'],
-    load: async () =>
-      unwrap(
-        await fetchAll<TournamentPart>((from, to) =>
-          supabase!
-            .from('sessions')
-            .select('player_id, total, won, tournament_id, tournament_slot, created_at')
-            .not('tournament_id', 'is', null)
-            .order('id')
-            .range(from, to),
-        ),
-      ),
+    load: loadTournamentSessions,
   })
   return { sessions, error }
 }

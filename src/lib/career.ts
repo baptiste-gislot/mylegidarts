@@ -30,6 +30,13 @@ export interface PlayedTournament {
   sessions: TournamentSession[]
 }
 
+/** Chaque tournoi avec les parties qui s'y rattachent. */
+export const playedTournaments = (
+  defs: TournamentDef[],
+  sessions: (TournamentSession & { tournament_id: string })[],
+): PlayedTournament[] =>
+  defs.map((def) => ({ def, sessions: sessions.filter((s) => s.tournament_id === def.id) }))
+
 export interface CareerInput {
   /** Ses défis sans pouvoirs, du plus ancien au plus récent. */
   sessions: ChallengeSession[]

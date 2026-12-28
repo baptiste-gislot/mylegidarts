@@ -15,10 +15,12 @@ import { SetupNotice } from '@/components/SetupNotice'
 import { SoundToggle } from '@/components/SoundToggle'
 import { useToast } from '@/components/Toaster'
 import { TurnGameScorer } from '@/components/TurnGameScorer'
+import { type Honour, Unlocks } from '@/components/Unlocks'
 import { isBirthday, MOOD_GREETING, moodOf } from '@/lib/calendar'
 import { skinOf, stockSkin } from '@/lib/dartSkins'
 import { fireConfetti, vibrate } from '@/lib/effects'
 import { type Egg, eggFor, standing } from '@/lib/eggs'
+import { findUnlocks } from '@/lib/findUnlocks'
 import {
   otherSide,
   PLAYERS_PER_MATCH,
@@ -72,6 +74,7 @@ import {
   thock,
 } from '@/lib/sound'
 import { flopLine, volleyComment } from '@/lib/trashTalk'
+import { lineUp } from '@/lib/unlocks'
 import { type GameMode, monthKey, type PlayerRow } from '@/lib/useLeague'
 import { type RecapLine, type Verdict, verdictOf } from '@/lib/verdict'
 
@@ -122,7 +125,13 @@ const VOLLEY_READ_MS = 1800
 /** Certaines voix n'annoncent jamais leur fin : le thème n'attend pas au-delà. */
 const CALL_MAX_MS = 3000
 
+/** Le temps laissé au réseau pour dire quels trophées la partie a débloqués. */
+const UNLOCKS_MAX_MS = 5000
+
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+/** Une fois la partie enregistrée : quitter l'écran de jeu, ou relancer la même. */
+type AfterSave = 'leave' | 'rematch'
 
 /** Le bruit de l'impact ; sur la cible 3D, il attend que la fléchette arrive. */
 function hitFeedback(dart: Dart) {
@@ -235,9 +244,15 @@ export default function TirerPage() {
   }, [])
 
   const [saving, setSaving] = useState(false)
+  /** La partie à l'écran est enregistrée, ou en train de l'être : une seule fois. */
+  const savedRef = useRef(false)
   /** L'enregistrement en cours est suivi d'une revanche. */
   const [pendingRematch, setPendingRematch] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
+  /** Les trophées que la partie enregistrée vient de débloquer, et ce qui vient après eux. */
+  const [honours, setHonours] = useState<{ list: Honour[]; more: number; then: AfterSave } | null>(
+    null,
+  )
   const [moment, setMoment] = useState<Moment | null>(null)
   const [wink, setWink] = useState<Wink | null>(null)
   /** Le sacre ne se joue qu'après un coup tiré ici, pas au retour sur une partie déjà finie. */
@@ -295,7 +310,8 @@ export default function TirerPage() {
 
   // Sauvegarde locale de la partie en cours + diffusion en direct.
   useEffect(() => {
-    if (match === null) return
+    // Enregistrée, la partie ne doit plus revenir : elle le serait deux fois.
+    if (match === null || savedRef.current) return
     localStorage.setItem(IN_PROGRESS_KEY, JSON.stringify(match))
     publish(
       toLive(
@@ -324,9 +340,6 @@ export default function TirerPage() {
     }
     return map
   }, [stats])
-
-  // Verrou d'enregistrement : empêche d'insérer deux fois la même partie.
-  const savedRef = useRef(false)
 
   if (!configured) return <SetupNotice />
   if (loading) return <p className="empty">Chargement…</p>
@@ -641,7 +654,7 @@ export default function TirerPage() {
    * Enregistre la partie, puis quitte l'écran de jeu ou, en revanche,
    * relance aussitôt le même jeu avec les mêmes joueurs.
    */
-  async function save(then: 'leave' | 'rematch' = 'leave') {
+  async function save(then: AfterSave = 'leave') {
     // Verrou anti double-clic : une partie ne s'enregistre qu'une fois.
     if (match === null || saving || savedRef.current) return
     savedRef.current = true
@@ -654,22 +667,57 @@ export default function TirerPage() {
       match.game,
       tournament && { id: tournament.id, slot: tournament.slot },
     )
-    setSaving(false)
     if (err) {
+      setSaving(false)
       savedRef.current = false
       setSaveError(err)
       return
     }
+    localStorage.removeItem(IN_PROGRESS_KEY)
+    // Un trophée manqué à l'écran reste dans la vitrine : la suite n'attend pas le réseau.
+    const unlocks = await Promise.race([
+      findUnlocks(match, match.order).catch(() => []),
+      wait(UNLOCKS_MAX_MS).then(() => []),
+    ])
+    setSaving(false)
+    const list = lineUp(unlocks).flatMap(({ playerId, badge }): Honour[] => {
+      const player = players.find((p) => p.id === playerId)
+      if (!player) return []
+      const skin = skinOf(player, match.order.indexOf(playerId))
+      return [{ playerId, name: player.name, skin, badge }]
+    })
+    const more = unlocks.length - list.length
+    if (list.length > 0) setHonours({ list, more, then })
+    else leave(match, then)
+  }
+
+  /** La partie est enregistrée et fêtée : on relance, ou on va voir le classement. */
+  function leave(match: MatchInProgress, then: AfterSave, more = 0) {
+    const { tournament } = match
+    const extra =
+      more > 0
+        ? `, et ${more} autre${more > 1 ? 's' : ''} trophée${more > 1 ? 's' : ''} en vitrine`
+        : ''
+    setHonours(null)
     closeMatch()
     if (then === 'rematch') {
-      toast('Partie enregistrée — revanche !', 'success')
+      toast(`Partie enregistrée${extra} — revanche !`, 'success')
       launch(rematch(match))
       return
     }
-    toast('Partie enregistrée — le classement est à jour', 'success')
+    toast(
+      extra ? `Partie enregistrée${extra}` : 'Partie enregistrée — le classement est à jour',
+      'success',
+    )
     // Une rencontre de tournoi ramène au tournoi ; hors classement (301,
     // flétanque, pouvoirs…), direction l'historique plutôt que le tableau.
     router.push(tournament ? '/tournois' : ranked ? '/' : '/historique')
+  }
+
+  if (honours !== null && match !== null) {
+    return (
+      <Unlocks honours={honours.list} onDone={() => leave(match, honours.then, honours.more)} />
+    )
   }
 
   const entree = entrance !== null && view !== null && (

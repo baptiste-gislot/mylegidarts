@@ -96,14 +96,12 @@ export function useAllSessionStats() {
 }
 
 /** Bilan des face-à-face d'un joueur (parties à 2, tous modes confondus). */
+export const loadDuels = async (playerId: string) =>
+  unwrap(await supabase!.from('duel_stats').select('*').eq('player_id', playerId)) as DuelStatRow[]
+
+/** Le même bilan, tenu à jour en direct. */
 export function useDuels(playerId: string | undefined) {
-  return useLiveQuery(playerId ?? null, {
-    tables,
-    load: async () =>
-      unwrap(
-        await supabase!.from('duel_stats').select('*').eq('player_id', playerId!),
-      ) as DuelStatRow[],
-  }).data
+  return useLiveQuery(playerId ?? null, { tables, load: () => loadDuels(playerId!) }).data
 }
 
 /** Les parties en commun de deux joueurs, pour le face-à-face jeu par jeu. */
@@ -146,37 +144,37 @@ const MATCH_CHUNK = 100
  * Toutes les parties d'un joueur, tous jeux confondus, avec les sessions de
  * ses adversaires : de quoi faire son bilan jeu par jeu et ses trophées.
  */
+export async function loadPlayerGames(playerId: string): Promise<PlayedGame[]> {
+  const client = supabase!
+  const own = unwrap(
+    await fetchAll<PlayedGame>((from, to) =>
+      client
+        .from('sessions')
+        .select(GAME_COLUMNS)
+        .eq('player_id', playerId)
+        .order('id')
+        .range(from, to),
+    ),
+  )
+  const matchIds = [
+    ...new Set(own.map((s) => s.match_id).filter((id): id is string => id !== null)),
+  ]
+  const opponents: PlayedGame[] = []
+  for (let i = 0; i < matchIds.length; i += MATCH_CHUNK) {
+    opponents.push(
+      ...(unwrap(
+        await client
+          .from('sessions')
+          .select(GAME_COLUMNS)
+          .in('match_id', matchIds.slice(i, i + MATCH_CHUNK))
+          .neq('player_id', playerId),
+      ) as PlayedGame[]),
+    )
+  }
+  return [...own, ...opponents]
+}
+
+/** Les mêmes parties, tenues à jour en direct. */
 export function usePlayerGames(playerId: string | undefined) {
-  return useLiveQuery(playerId ?? null, {
-    tables,
-    load: async () => {
-      const client = supabase!
-      const own = unwrap(
-        await fetchAll<PlayedGame>((from, to) =>
-          client
-            .from('sessions')
-            .select(GAME_COLUMNS)
-            .eq('player_id', playerId!)
-            .order('id')
-            .range(from, to),
-        ),
-      )
-      const matchIds = [
-        ...new Set(own.map((s) => s.match_id).filter((id): id is string => id !== null)),
-      ]
-      const opponents: PlayedGame[] = []
-      for (let i = 0; i < matchIds.length; i += MATCH_CHUNK) {
-        opponents.push(
-          ...(unwrap(
-            await client
-              .from('sessions')
-              .select(GAME_COLUMNS)
-              .in('match_id', matchIds.slice(i, i + MATCH_CHUNK))
-              .neq('player_id', playerId!),
-          ) as PlayedGame[]),
-        )
-      }
-      return [...own, ...opponents]
-    },
-  }).data
+  return useLiveQuery(playerId ?? null, { tables, load: () => loadPlayerGames(playerId!) }).data
 }

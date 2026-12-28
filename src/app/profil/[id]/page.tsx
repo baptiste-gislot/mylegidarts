@@ -11,6 +11,7 @@ import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { ScoreChart } from '@/components/ScoreChart'
 import { SetupNotice } from '@/components/SetupNotice'
 import { computeBadges } from '@/lib/badges'
+import { playedTournaments } from '@/lib/career'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import {
   bestVolleyDetail,
@@ -97,10 +98,7 @@ export default function ProfilPage() {
   const badges = computeBadges(own, duels ?? [], {
     playerId: id,
     games,
-    tournaments: (tournaments ?? []).map((def) => ({
-      def,
-      sessions: (tournamentSessions ?? []).filter((s) => s.tournament_id === def.id),
-    })),
+    tournaments: playedTournaments(tournaments ?? [], tournamentSessions ?? []),
   })
   const earnedBadges = badges.filter((b) => b.earned).length
 

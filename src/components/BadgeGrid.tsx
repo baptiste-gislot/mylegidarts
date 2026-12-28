@@ -3,22 +3,31 @@
 import { useState } from 'react'
 import { type Badge, FAMILIES, type Family } from '@/lib/badges'
 import { RARES } from '@/lib/dartSkins'
+import { type MedalLook, medalOf } from '@/lib/medals'
+import { useMedalPhotos } from '@/lib/useMedalPhotos'
+import { MedalViewer } from './MedalViewer'
 
 interface BadgeGridProps {
   badges: Badge[]
 }
 
-/** La vitrine, une famille à la fois : les trophées gagnés sous les projecteurs, les autres en réserve. */
+/**
+ * La vitrine, une famille à la fois : les médailles gagnées sous les
+ * projecteurs, les autres en réserve. Un clic en prend une en main.
+ */
 export function BadgeGrid({ badges }: BadgeGridProps) {
   const [family, setFamily] = useState<Family>(FAMILIES[0].id)
-  const shelf = badges.filter((badge) => badge.family === family)
-  const earned = shelf.filter((badge) => badge.earned)
-  const missing = shelf.filter((badge) => !badge.earned)
+  const [held, setHeld] = useState<number | null>(null)
+  const members = badges.filter((badge) => badge.family === family)
+  const earned = members.filter((badge) => badge.earned)
+  const missing = members.filter((badge) => !badge.earned)
+  const shelf = [...earned, ...missing]
+  const photoOf = useMedalPhotos(shelf.map(medalOf))
   return (
     <div className="vitrine">
       <div className="chips vitrine__families">
         {FAMILIES.map(({ id, label }) => {
-          const members = badges.filter((badge) => badge.family === id)
+          const all = badges.filter((badge) => badge.family === id)
           return (
             <button
               key={id}
@@ -29,7 +38,7 @@ export function BadgeGrid({ badges }: BadgeGridProps) {
             >
               {label}{' '}
               <span className="vitrine__count">
-                {members.filter((badge) => badge.earned).length}/{members.length}
+                {all.filter((badge) => badge.earned).length}/{all.length}
               </span>
             </button>
           )
@@ -37,18 +46,19 @@ export function BadgeGrid({ badges }: BadgeGridProps) {
       </div>
       {earned.length > 0 ? (
         <ul className="vitrine__shelf">
-          {earned.map((badge) => {
+          {earned.map((badge, i) => {
+            const look = medalOf(badge)
             const prize = RARES.find((rare) => rare.badge === badge.id)
             return (
-              <li key={badge.id} className="trophy">
-                <span className="trophy__icon" aria-hidden="true">
-                  {badge.icon}
-                </span>
-                <span className="trophy__plinth">
-                  <span className="trophy__name">{badge.label}</span>
-                  <span className="trophy__desc">{badge.description}</span>
-                  {prize && <span className="trophy__prize">Fléchettes {prize.label}</span>}
-                </span>
+              <li key={badge.id}>
+                <button type="button" className="trophy" onClick={() => setHeld(i)}>
+                  <MedalPhoto look={look} src={photoOf(look)} className="trophy__medal" />
+                  <span className="trophy__plinth">
+                    <span className="trophy__name">{badge.label}</span>
+                    <span className="trophy__desc">{badge.description}</span>
+                    {prize && <span className="trophy__prize">Fléchettes {prize.label}</span>}
+                  </span>
+                </button>
               </li>
             )
           })}
@@ -58,21 +68,47 @@ export function BadgeGrid({ badges }: BadgeGridProps) {
       )}
       {missing.length > 0 && (
         <ul className="vitrine__reserve" aria-label="Trophées à gagner">
-          {missing.map((badge) => (
-            <li key={badge.id} className="reserve">
-              <span className="reserve__icon" aria-hidden="true">
-                {badge.secret ? '❔' : badge.icon}
-              </span>
-              <span>
-                <span className="reserve__name">{badge.secret ? '???' : badge.label}</span>
-                <span className="reserve__desc">
-                  {badge.secret ? 'Trophée secret' : badge.description}
-                </span>
-              </span>
-            </li>
-          ))}
+          {missing.map((badge, i) => {
+            const look = medalOf(badge)
+            return (
+              <li key={badge.id}>
+                <button
+                  type="button"
+                  className="reserve"
+                  onClick={() => setHeld(earned.length + i)}
+                >
+                  <MedalPhoto look={look} src={photoOf(look)} className="reserve__medal" />
+                  <span className="reserve__text">
+                    <span className="reserve__name">{look.label}</span>
+                    <span className="reserve__desc">{look.description}</span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
         </ul>
       )}
+      {held !== null && shelf[held] && (
+        <MedalViewer shelf={shelf} index={held} onPick={setHeld} onClose={() => setHeld(null)} />
+      )}
     </div>
+  )
+}
+
+/** La photo de la médaille ; l'icône à plat en attendant, ou sans 3D. */
+function MedalPhoto({
+  look,
+  src,
+  className,
+}: {
+  look: MedalLook
+  src: string | undefined
+  className: string
+}) {
+  return (
+    <span className={className} aria-hidden="true">
+      {/* biome-ignore lint/performance/noImgElement: image fabriquée dans la page, rien à optimiser */}
+      {src ? <img src={src} alt="" draggable={false} /> : <span>{look.icon}</span>}
+    </span>
   )
 }

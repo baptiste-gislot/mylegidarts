@@ -107,6 +107,31 @@ export function fanfare(kind: 'perfect' | 'record'): void {
   })
 }
 
+/** Le coup de balancier qui frappe une médaille : un choc sourd, puis le métal qui sonne. */
+export function clang(): void {
+  const ac = audio()
+  if (!ac) return
+  const t = ac.currentTime
+  const ring = (type: OscillatorType, from: number, to: number, volume: number, length: number) => {
+    const osc = ac.createOscillator()
+    osc.type = type
+    osc.frequency.setValueAtTime(from, t)
+    osc.frequency.exponentialRampToValueAtTime(to, t + length)
+    const gain = ac.createGain()
+    gain.gain.setValueAtTime(volume, t)
+    gain.gain.exponentialRampToValueAtTime(0.001, t + length)
+    osc.connect(gain)
+    gain.connect(ac.destination)
+    osc.start(t)
+    osc.stop(t + length)
+  }
+  ring('sine', 150, 42, 0.5, 0.32)
+  // Des partiels inharmoniques, comme une cloche : c'est ce qui fait entendre du métal.
+  for (const [i, ratio] of [1, 2.76, 5.4, 8.93].entries()) {
+    ring('sine', 620 * ratio, 612 * ratio, 0.13 / (i + 1), 1.5 / (i * 0.6 + 1))
+  }
+}
+
 /** Une petite mélodie synthétisée ; une note à 0 est un silence. */
 export interface Tune {
   notes: number[]
