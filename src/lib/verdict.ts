@@ -1,4 +1,5 @@
 import type { DartSkin } from './dartSkins'
+import { topScorers } from './matchOutcome'
 
 /** Une ligne du récapitulatif de fin : un joueur, ou une équipe en flétanque. */
 export interface RecapLine {
@@ -34,8 +35,7 @@ export function verdictOf(lines: RecapLine[]): Verdict | null {
   let winners = lines.filter((line) => line.won)
   if (winners.length === 0) {
     if (lines.length < 2) return null
-    const best = Math.max(...lines.map((line) => line.total))
-    winners = lines.filter((line) => line.total === best)
+    winners = topScorers(lines)
   }
   const others = lines.filter((line) => !winners.includes(line))
   const worst = Math.min(...others.map((line) => line.total))

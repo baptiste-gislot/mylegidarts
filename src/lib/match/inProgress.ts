@@ -9,6 +9,7 @@ import { PLAYERS_PER_MATCH, SIDE_LABEL, teamOf } from '../fletanque'
 import { gameLabel, isTurnGame, TURN_GAMES } from '../gameCatalog'
 import { type Ghost, ghostGap } from '../ghost'
 import { IN_PROGRESS_MAX_AGE_MS } from '../matchInProgress'
+import { topScorers } from '../matchOutcome'
 import { POWER_BY_ID, type SessionPowers } from '../powers'
 import { shuffle } from '../random'
 import { DARTS_PER_VOLLEY, type Dart, dartLabel, sessionTotal } from '../scoring'
@@ -267,8 +268,7 @@ function standingsOf(match: MatchInProgress, position: Replay): Standing[] {
   }
   // Au plus gros total : plusieurs à égalité, et un joueur seul ne bat personne.
   if (position.finished && position.winners === null && standings.length > 1) {
-    const best = Math.max(...standings.map((line) => line.total))
-    for (const line of standings) line.won = line.total === best
+    for (const line of topScorers(standings)) line.won = true
   }
   return standings.sort((a, b) => Number(b.won) - Number(a.won) || b.total - a.total)
 }

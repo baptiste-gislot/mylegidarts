@@ -1,11 +1,11 @@
 // Le bilan d'un joueur jeu par jeu, pour son profil.
 //
 // Une session = une partie. Victoires, nuls et défaites ne se comptent que
-// sur les parties à plusieurs : au défi, le plus gros total gagne (ex æquo
-// en tête = nul) ; ailleurs, c'est le drapeau won (vainqueurs multiples = nul).
+// sur les parties à plusieurs, selon matchOutcome.
 // Le défi à pouvoirs est un jeu à part : ses bonus faussent la comparaison.
 
 import { gameLabel } from './gameCatalog'
+import { resultFor } from './matchOutcome'
 import type { SessionStatRow } from './useLeague'
 
 export type BreakdownSession = Pick<
@@ -31,18 +31,6 @@ function gameKey(session: BreakdownSession): string {
 
 function keyLabel(key: string): string {
   return key === 'pouvoirs' ? 'Défi à pouvoirs' : gameLabel(key)
-}
-
-/** Issue d'une partie pour `mine` : 1 victoire, 0 nul, -1 défaite. */
-function outcome(mine: BreakdownSession, all: BreakdownSession[]): 1 | 0 | -1 {
-  if (mine.mode === 'volees') {
-    const best = Math.max(...all.map((s) => s.total))
-    if (mine.total < best) return -1
-    return all.filter((s) => s.total === best).length > 1 ? 0 : 1
-  }
-  const winners = all.filter((s) => s.won).length
-  if (!mine.won) return winners > 0 ? -1 : 0
-  return winners > 1 ? 0 : 1
 }
 
 /**
@@ -75,7 +63,7 @@ export function gameBreakdown(rows: BreakdownSession[], playerId: string): GameL
     const all = mine.match_id === null ? [mine] : (byMatch.get(mine.match_id) ?? [mine])
     if (all.length >= 2) {
       line.contested += 1
-      const result = outcome(mine, all)
+      const result = resultFor(mine, all)
       if (result === 1) line.wins += 1
       else if (result === -1) line.losses += 1
       else line.draws += 1
