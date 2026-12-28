@@ -2,56 +2,15 @@
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Side } from './fletanque'
+import type { LiveSummary } from './match/inProgress'
 import { channelHealthy, onReconnectHints, useWatchdog } from './realtimeHealth'
-import type { Dart } from './scoring'
 import { supabase } from './supabaseClient'
-import type { PlayerView } from './turnGames'
-import type { GameMode } from './useLeague'
 
-/** Résumé pouvoirs calculé côté tireur : le spectateur l'affiche tel quel. */
-export interface LiveMatchPowers {
-  byPlayer: { emoji: string; title: string; used: boolean }[]
-  totals: number[]
-  current: number | null
-  round: number
-}
-
-/** Résumé flétanque calculé côté tireur : le spectateur l'affiche tel quel. */
-export interface LiveMatchFletanque {
-  scores: [number, number]
-  /** Numéro de la mène en cours (1-based). */
-  mene: number
-  /** Équipe qui ouvre la mène en cours. */
-  opener: Side
-}
-
-/** Résumé d'un jeu au tour par tour, calculé côté tireur. */
-export interface LiveMatchTurn {
-  current: number | null
-  round: number
-  lines: PlayerView[]
-}
-
-/** État d'une partie en cours, diffusé via Supabase Realtime Presence. */
-export interface LiveMatch {
-  id: string
-  startedAt: string
+/** Une partie en cours, diffusée via Supabase Realtime Presence, prête à afficher. */
+export interface LiveMatch extends LiveSummary {
   /** Horodatage de la diffusion : sert à ne garder que l'état le plus récent. */
   updatedAt: string
-  finished: boolean
-  mode?: GameMode
-  players: { id: string; name: string; nickname?: string | null }[]
-  darts: Dart[][]
-  /** Présent quand la partie se joue avec pouvoirs (rétrocompatible). */
-  powers?: LiveMatchPowers
-  /** Présent en flétanque : les fléchettes n'y sont pas notées. */
-  fletanque?: LiveMatchFletanque
-  /** Présent dans les jeux au tour par tour (Cricket, Killer…). */
-  turn?: LiveMatchTurn
 }
-
-export type LiveMatchInput = Omit<LiveMatch, 'updatedAt'>
 
 const CHANNEL = 'live-matches'
 
@@ -137,7 +96,7 @@ export function useLiveMatchPublisher() {
   }, [ensureChannel])
 
   const publish = useCallback(
-    (input: LiveMatchInput) => {
+    (input: LiveSummary) => {
       if (!supabase) return
       const match: LiveMatch = { ...input, updatedAt: new Date().toISOString() }
       pendingRef.current = match
@@ -223,18 +182,15 @@ export function useLiveMatches(): LiveMatch[] {
         // (un par track/reconnexion) : on ne garde que le plus récent par id.
         const freshest = new Map<string, LiveMatch>()
         for (const meta of Object.values(state).flat()) {
-          if (typeof meta.id !== 'string' || !Array.isArray(meta.darts)) continue
+          // Un tireur resté sur une ancienne version diffuse un autre format.
+          if (typeof meta.id !== 'string' || !Array.isArray(meta.rows)) continue
           const match: LiveMatch = {
             id: meta.id,
             startedAt: meta.startedAt,
             updatedAt: meta.updatedAt ?? meta.startedAt,
             finished: meta.finished,
-            mode: meta.mode ?? 'volees',
-            players: meta.players,
-            darts: meta.darts,
-            powers: meta.powers,
-            fletanque: meta.fletanque,
-            turn: meta.turn,
+            round: meta.round,
+            rows: meta.rows,
           }
           const known = freshest.get(match.id)
           if (!known || match.updatedAt >= known.updatedAt) freshest.set(match.id, match)

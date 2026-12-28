@@ -114,7 +114,9 @@ export default function ClassementPage() {
           <span className="live-dot" aria-hidden="true" />
           <span className="live-banner__text">
             Partie en cours :{' '}
-            {liveMatches.map((m) => m.players.map((p) => p.name).join(' · ')).join(' — ')}
+            {liveMatches
+              .map((m) => m.rows.map((row) => (row.team ? row.detail : row.name)).join(' · '))
+              .join(' — ')}
           </span>
           <span className="live-banner__cta">Suivre</span>
         </Link>

@@ -95,26 +95,6 @@ export function replayFletanque(firstOpener: Side, journal: FletanqueEvent[]): F
   }
 }
 
-/**
- * Convertit un journal enregistré avant la saisie en fin de mène (un événement
- * par fléchette) : chaque décompte reprend l'équipe qui tenait le point.
- */
-export function migrateFletanqueJournal(journal: unknown[]): FletanqueEvent[] {
-  const events: FletanqueEvent[] = []
-  let holder: Side | null = null
-  for (const raw of journal) {
-    const event = raw as { kind?: string; holder?: Side | null; points?: number }
-    if (event.kind === 'lance') {
-      holder = event.holder ?? null
-    } else if (event.kind === 'mene') {
-      const meneHolder = event.holder !== undefined ? event.holder : holder
-      events.push({ kind: 'mene', holder: meneHolder, points: event.points ?? 0 })
-      holder = null
-    }
-  }
-  return events
-}
-
 /** Points possibles au décompte d'une mène : de 1 à 6 fléchettes devant. */
 export const POINTS_OPTIONS = Array.from({ length: DARTS_PER_TEAM }, (_, i) => i + 1)
 
