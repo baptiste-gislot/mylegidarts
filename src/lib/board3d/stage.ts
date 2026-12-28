@@ -8,7 +8,6 @@ import { type Dart, dartValue } from '@/lib/scoring'
 import { createDartKit, type DartModel } from './dartModel'
 import { buildDecor } from './decor'
 import { buildFace } from './face'
-import { createLens, LENS_LAYER, LENS_SIZE } from './lens'
 import { dismantle, roomEnvironment } from './room'
 import { MM } from './units'
 
@@ -20,7 +19,7 @@ export type Ceremony = 'entree' | 'sacre' | 'pique'
 
 export interface BenchLine {
   level: Level
-  /** Saisie : la loupe balaie la cible pendant que trois fléchettes se plantent. */
+  /** Saisie : le curseur balaie la cible pendant que trois fléchettes se plantent. */
   aiming: FrameReport | null
   /** Ralenti : caméra en mouvement, au plus près puis en plan large. */
   replay: FrameReport | null
@@ -94,8 +93,6 @@ interface PlantedDart {
 }
 
 const FOV = 28
-/** Calque des fléchettes, que la loupe ne filme pas. */
-const DART_LAYER = 1
 /** Diamètre à faire tenir dans la zone de la cible : le cadre lumineux et une marge. */
 const FRAME_SIZE = 5.65
 /** Inclinaison d'une fléchette plantée, empennage vers le haut. */
@@ -109,7 +106,9 @@ const RETIRE_S = 0.3
 const HANDOVER_S = 1.2
 const WOBBLE_S = 0.7
 /** Au-delà de la cible, le curseur redevient une flèche ordinaire. */
-const LENS_REACH = 2.45
+const AIM_REACH = 2.45
+/** Écart entre le curseur et le nom du segment visé, en pixels. */
+const LABEL_GAP = 30
 
 /** Éclairage du plateau : le projecteur de la cible et la lumière de la salle. */
 const KEY_LIGHT = 3.4
@@ -161,7 +160,6 @@ export function createStage(options: StageOptions): Stage {
     antialias: true,
     powerPreference: 'high-performance',
   })
-  renderer.autoClear = false
   renderer.toneMapping = THREE.NeutralToneMapping
   renderer.shadowMap.enabled = true
   // Les ombres ne se recalculent que lorsqu'une fléchette bouge.
@@ -199,18 +197,16 @@ export function createStage(options: StageOptions): Stage {
   scene.add(rig, decor.group)
 
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 60)
-  camera.layers.enable(DART_LAYER)
   const facePosition = new THREE.Vector3(0, 0, 13)
   const lookAt = new THREE.Vector3()
-  const lens = createLens()
 
   const kit = createDartKit()
   // Des fléchettes témoins (unie, à motif, translucide) gardent les shaders
   // compilés : pas d'à-coup au premier lancer.
   const witnesses = [
-    kit.build(stockSkin(0), DART_LAYER, LENS_LAYER),
-    kit.build({ ...stockSkin(0), rare: 'damier' }, DART_LAYER, LENS_LAYER),
-    kit.build(stockSkin(0), DART_LAYER, LENS_LAYER, true),
+    kit.build(stockSkin(0)),
+    kit.build({ ...stockSkin(0), rare: 'damier' }),
+    kit.build(stockSkin(0), true),
   ]
   for (const witness of witnesses) scene.add(witness.pivot)
   renderer.compile(scene, camera)
@@ -243,7 +239,6 @@ export function createStage(options: StageOptions): Stage {
     view.height = Math.max(1, container.clientHeight)
     renderer.setPixelRatio(pixelRatio())
     renderer.setSize(view.width, view.height)
-    lens.setPixelRatio(pixelRatio())
     camera.aspect = view.width / view.height
   }
 
@@ -323,7 +318,7 @@ export function createStage(options: StageOptions): Stage {
       return
     }
     // Le navigateur arrondit la position d'un clic au pixel : on garde celle du
-    // survol, pour compter exactement le segment que montre la loupe. Si les deux
+    // survol, pour compter exactement le segment allumé. Si les deux
     // s'écartent davantage, le survol est périmé : c'est le clic qui compte.
     const at = local(event)
     const hovered = cursor && Math.hypot(cursor.x - at.x, cursor.y - at.y) < 2 ? cursor : at
@@ -343,9 +338,8 @@ export function createStage(options: StageOptions): Stage {
   /* ---------- Fléchettes ---------- */
 
   function plant(impact: Impact, skin: DartSkin, instant = calm, spectral = false): PlantedDart {
-    const model = kit.build(skin, DART_LAYER, LENS_LAYER, spectral)
-    model.mark.position.set(impact.x * MM, impact.y * MM, 0.02)
-    rig.add(model.pivot, model.mark)
+    const model = kit.build(skin, spectral)
+    rig.add(model.pivot)
     return {
       model,
       impact,
@@ -357,14 +351,12 @@ export function createStage(options: StageOptions): Stage {
   }
 
   function remove(dart: PlantedDart) {
-    rig.remove(dart.model.pivot, dart.model.mark)
-    dart.model.dispose()
+    rig.remove(dart.model.pivot)
     renderer.shadowMap.needsUpdate = true
   }
 
   /** Retire une fléchette de la cible : elle repart d'où elle venait. */
   function retire(dart: PlantedDart) {
-    dart.model.mark.visible = false
     if (calm) remove(dart)
     else leaving.push({ dart, start: now })
   }
@@ -502,9 +494,8 @@ export function createStage(options: StageOptions): Stage {
     light(1)
     if (kind !== 'pique') return
     decor.cheerUntil(now)
-    const model = kit.build(skin, DART_LAYER, LENS_LAYER)
-    model.mark.visible = false
-    rig.add(model.pivot, model.mark)
+    const model = kit.build(skin)
+    rig.add(model.pivot)
     slipping = { model, impact: SLIP.spot, start: now, duration: 0, landed: true, spectral: false }
     // Les fléchettes de la partie laissent la cible au dernier.
     for (const dart of [...darts, ...ghosts]) retire(dart)
@@ -688,19 +679,18 @@ export function createStage(options: StageOptions): Stage {
       }
     }
     const point = cursor && replayStart === null && !finale ? onBoard(cursor.x, cursor.y) : null
-    const lensOn = point !== null && Math.hypot(point.x, point.y) < LENS_REACH
-    const dart = lensOn && cursor ? impactAt(cursor.x, cursor.y) : null
+    const aiming = point !== null && Math.hypot(point.x, point.y) < AIM_REACH
+    const dart = aiming && cursor ? impactAt(cursor.x, cursor.y) : null
     face.highlight(dart)
-    region.style.cursor = lensOn ? 'none' : ''
+    region.style.cursor = aiming ? 'crosshair' : ''
     if (!benching) {
       const aimed =
         dart && cursor ? `${dart.sector}:${dart.mult}:${cursor.x}:${cursor.y}` : 'dehors'
       if (aimed !== aimedKey) {
         aimedKey = aimed
-        options.onAim(dart, cursor?.x ?? 0, (cursor?.y ?? 0) + LENS_SIZE / 2)
+        options.onAim(dart, cursor?.x ?? 0, (cursor?.y ?? 0) + LABEL_GAP)
       }
     }
-    return lensOn ? cursor : null
   }
 
   let watched: number[] = []
@@ -738,16 +728,8 @@ export function createStage(options: StageOptions): Stage {
     moveCeremony()
     movePrank()
     decor.update(now)
-    const lensAt = aim()
-
-    if (lensAt) {
-      face.surface.receiveShadow = false
-      lens.capture(renderer, scene, camera, lensAt, view)
-      face.surface.receiveShadow = true
-    }
-    renderer.clear()
+    aim()
     renderer.render(scene, camera)
-    if (lensAt) lens.draw(renderer)
   })
 
   function clear() {
@@ -842,9 +824,7 @@ export function createStage(options: StageOptions): Stage {
       renderer.setAnimationLoop(null)
       observer.disconnect()
       clear()
-      for (const witness of witnesses) witness.dispose()
       kit.dispose()
-      lens.dispose()
       environment.dispose()
       key.dispose()
       dismantle(scene, renderer)

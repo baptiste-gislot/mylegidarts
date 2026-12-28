@@ -11,15 +11,17 @@ const at = (r: number, i: number) =>
 describe('dartAt', () => {
   it('reconnaît les deux zones du centre', () => {
     expect(dartAt(0, 0)).toEqual({ sector: 25, mult: 2 })
-    expect(dartAt(0, 10)).toEqual({ sector: 25, mult: 1 })
+    expect(dartAt(0, BOARD_MM.bullseye + 1)).toEqual({ sector: 25, mult: 1 })
   })
 
   it('reconnaît simple, triple et double dans les vingt secteurs', () => {
     BOARD_SECTORS.forEach((sector, i) => {
       expect(at(50, i)).toEqual({ sector, mult: 1 })
-      expect(at(103, i)).toEqual({ sector, mult: 3 })
+      expect(at(BOARD_MM.tripleIn + 1, i)).toEqual({ sector, mult: 3 })
+      expect(at(BOARD_MM.tripleOut - 1, i)).toEqual({ sector, mult: 3 })
       expect(at(130, i)).toEqual({ sector, mult: 1 })
-      expect(at(166, i)).toEqual({ sector, mult: 2 })
+      expect(at(BOARD_MM.doubleIn + 1, i)).toEqual({ sector, mult: 2 })
+      expect(at(BOARD_MM.doubleOut - 1, i)).toEqual({ sector, mult: 2 })
     })
   })
 

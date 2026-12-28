@@ -141,7 +141,7 @@
   font-size: var(--fs-footnote);
 }
 
-/* ---------- Ce qu'on vise, sous la loupe ---------- */
+/* ---------- Ce qu'on vise, sous le curseur ---------- */
 
 .plateau__aim {
   position: absolute;

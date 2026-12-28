@@ -7,6 +7,7 @@ import {
   standing,
   type VolleyMoment,
 } from './eggs'
+import { BOARD_MM } from './realBoard'
 import type { Dart, Mult } from './scoring'
 
 const d = (sector: number, mult: Mult = 1): Dart => ({ sector, mult })
@@ -85,7 +86,7 @@ describe('feelsLucky', () => {
 
 describe('grazesWire', () => {
   it('mesure la distance aux cercles et aux rayons', () => {
-    expect(grazesWire({ ...d(20, 3), x: 0, y: 106 })).toBe(true)
+    expect(grazesWire({ ...d(20, 3), x: 0, y: BOARD_MM.tripleOut - 1 })).toBe(true)
     expect(grazesWire({ ...d(20, 3), x: 0, y: 103 })).toBe(false)
     const edge = Math.PI / 20
     expect(grazesWire({ ...d(20), x: 130 * Math.sin(edge), y: 130 * Math.cos(edge) })).toBe(true)

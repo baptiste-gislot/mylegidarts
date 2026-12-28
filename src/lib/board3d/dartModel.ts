@@ -9,14 +9,11 @@ const DEPTH = 0.08
 export interface DartModel {
   /** Pivot à la pointe : l'orienter penche la fléchette autour de son impact. */
   pivot: THREE.Group
-  /** Pastille d'impact, pour les vues où la fléchette elle-même est masquée. */
-  mark: THREE.Mesh
-  dispose: () => void
 }
 
 export interface DartKit {
   /** `spectral` : une fléchette de fantôme, translucide et sans ombre. */
-  build: (skin: DartSkin, layer: number, markLayer: number, spectral?: boolean) => DartModel
+  build: (skin: DartSkin, spectral?: boolean) => DartModel
   dispose: () => void
 }
 
@@ -158,7 +155,6 @@ export function createDartKit(): DartKit {
     Shape,
     THREE.BufferGeometry
   >
-  const dot = new THREE.RingGeometry(0.014, 0.03, 24)
 
   /** Une matière par modèle, partagée par toutes ses fléchettes. */
   const materials = new Map<string, THREE.MeshStandardMaterial>()
@@ -186,7 +182,7 @@ export function createDartKit(): DartKit {
   }
 
   return {
-    build: (skin, layer, markLayer, spectral = false) => {
+    build: (skin, spectral = false) => {
       const pivot = new THREE.Group()
       const body = new THREE.Group()
       body.position.z = -DEPTH
@@ -203,18 +199,13 @@ export function createDartKit(): DartKit {
       ] as const) {
         const mesh = new THREE.Mesh(geometry, veil ?? material)
         mesh.castShadow = !spectral
-        mesh.layers.set(layer)
         body.add(mesh)
       }
       pivot.add(body)
-      const markMaterial = new THREE.MeshBasicMaterial({ color: '#ffffff' })
-      const mark = new THREE.Mesh(dot, markMaterial)
-      mark.layers.set(markLayer)
-      mark.visible = !spectral
-      return { pivot, mark, dispose: () => markMaterial.dispose() }
+      return { pivot }
     },
     dispose: () => {
-      for (const item of [point, barrel, shaft, dot, steel, shaftMaterial]) item.dispose()
+      for (const item of [point, barrel, shaft, steel, shaftMaterial]) item.dispose()
       for (const flight of Object.values(flights)) flight.dispose()
       for (const material of materials.values()) {
         material.map?.dispose()

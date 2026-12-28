@@ -88,10 +88,9 @@ export function createStudio(container: HTMLElement, onLost: () => void): Studio
     show: (skin) => {
       if (model) {
         axle.remove(model.pivot)
-        model.dispose()
         push = 9
       }
-      model = kit.build(skin, 0, 1)
+      model = kit.build(skin)
       model.pivot.position.z = -MIDDLE
       axle.add(model.pivot)
       axle.rotation.z = turn
@@ -102,7 +101,6 @@ export function createStudio(container: HTMLElement, onLost: () => void): Studio
       renderer.setAnimationLoop(null)
       observer.disconnect()
       watcher.disconnect()
-      model?.dispose()
       kit.dispose()
       environment.dispose()
       dismantle(scene, renderer)

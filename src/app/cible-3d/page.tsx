@@ -26,7 +26,7 @@ type Throw = Impact | null
 
 /**
  * Prototype de la cible 3D : une page de test, hors navigation, qui n'écrit
- * rien en base. Elle sert à juger la saisie à la loupe et à mesurer la
+ * rien en base. Elle sert à juger la saisie à la souris et à mesurer la
  * fluidité sur le kiosque avant de toucher aux vraies parties.
  */
 export default function Cible3DPage() {

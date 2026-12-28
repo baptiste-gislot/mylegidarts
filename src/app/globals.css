@@ -4907,7 +4907,7 @@ html:has(.attente) {
   color: var(--text-dim);
 }
 
-/* Ce qu'on vise, sous la loupe. */
+/* Ce qu'on vise, sous le curseur. */
 .board3d__aim {
   position: fixed;
   top: 6px;

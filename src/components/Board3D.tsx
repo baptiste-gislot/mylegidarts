@@ -59,7 +59,7 @@ const impactsOf = (darts: (Dart | null)[]): Impact[] =>
 
 /**
  * La cible 3D de l'écran de partie : le plateau en fond d'écran, et la zone
- * où l'on vise à la loupe. Three.js n'est chargé qu'ici, à l'usage.
+ * où l'on vise à la souris. Three.js n'est chargé qu'ici, à l'usage.
  */
 export function Board3D({
   ref,

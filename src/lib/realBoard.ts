@@ -2,13 +2,18 @@ import { SECTOR_STEP } from './boardGeometry'
 import { BOARD_SECTORS } from './heatmap'
 import type { Dart, Mult } from './scoring'
 
-/** Rayons d'une cible de compétition, en millimètres depuis le centre. */
+/**
+ * Rayons de la cible de saisie, en millimètres depuis le centre. L'encombrement
+ * est celui d'une cible de compétition, mais le centre, les triples et les
+ * doubles sont élargis (8 mm en vrai pour ces deux anneaux) : on les vise à la
+ * souris, sans loupe.
+ */
 export const BOARD_MM = {
-  bullseye: 6.35,
-  bull: 15.9,
-  tripleIn: 99,
-  tripleOut: 107,
-  doubleIn: 162,
+  bullseye: 11,
+  bull: 26,
+  tripleIn: 88,
+  tripleOut: 112,
+  doubleIn: 146,
   doubleOut: 170,
   /** Bord de la cible, couronne des numéros comprise. */
   edge: 225.5,

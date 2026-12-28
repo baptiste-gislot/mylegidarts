@@ -153,8 +153,6 @@ function wireGeometry() {
 
 export interface Face {
   group: THREE.Group
-  /** La surface éclairée, celle qui reçoit l'ombre des fléchettes. */
-  surface: THREE.Mesh
   /** Éclaire le segment visé ; null éteint tout. */
   highlight: (dart: Dart | null) => void
 }
@@ -225,7 +223,6 @@ export function buildFace(fontFamily: string): Face {
 
   return {
     group,
-    surface,
     highlight: (dart) => {
       for (const beam of beams) beam.visible = false
       if (!dart || dart.sector === 0) return
