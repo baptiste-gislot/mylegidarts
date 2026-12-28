@@ -1,6 +1,7 @@
 'use client'
 
 import type { Ref } from 'react'
+import type { DartSkin } from '@/lib/dartSkins'
 import { TURN_GAMES, type TurnGameId } from '@/lib/gameCatalog'
 import { CRICKET_ROUNDS, CRICKET_TARGETS, type CricketState } from '@/lib/games/cricket'
 import { SHANGHAI_ROUNDS, type ShanghaiState } from '@/lib/games/shanghai'
@@ -16,6 +17,8 @@ interface TurnGameScorerProps {
   game: TurnGameId
   replay: TurnReplay<unknown>
   names: string[]
+  /** Les fléchettes de chacun, dans l'ordre de passage. */
+  skins: DartSkin[]
   onThrow: (dart: Dart) => void
   onUndo: () => void
   undoDisabled: boolean
@@ -42,6 +45,7 @@ export function TurnGameScorer({
   game,
   replay,
   names,
+  skins,
   onThrow,
   onUndo,
   undoDisabled,
@@ -140,6 +144,7 @@ export function TurnGameScorer({
         volley={[0, 1, 2].map((i) => volley[i] ?? null)}
         lastVolley={final ? null : replay.lastVolley}
         thrower={current}
+        skins={skins}
         onThrow={onThrow}
         onUndo={onUndo}
         undoDisabled={undoDisabled}

@@ -17,6 +17,7 @@ import { useToast } from '@/components/Toaster'
 import { TurnGameScorer } from '@/components/TurnGameScorer'
 import { isBirthday, MOOD_GREETING, moodOf } from '@/lib/calendar'
 import { spokenCheckout, suggestCheckout } from '@/lib/checkout'
+import { skinOf, stockSkin } from '@/lib/dartSkins'
 import { fireConfetti, vibrate } from '@/lib/effects'
 import { type Egg, eggFor, standing } from '@/lib/eggs'
 import {
@@ -37,6 +38,15 @@ import {
 import { gameLabel, isTurnGame, TURN_GAME_IDS, TURN_GAMES } from '@/lib/gameCatalog'
 import { drawKillerNumbers } from '@/lib/games/killer'
 import { drawShanghaiTargets, type ShanghaiState } from '@/lib/games/shanghai'
+import {
+  GHOST_ID,
+  type Ghost,
+  type GhostOption,
+  gapCall,
+  ghostGap,
+  ghostOptions,
+  summonGhost,
+} from '@/lib/ghost'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import { useLiveMatchPublisher } from '@/lib/liveMatch'
 import { IN_PROGRESS_KEY, IN_PROGRESS_MAX_AGE_MS } from '@/lib/matchInProgress'
@@ -78,7 +88,7 @@ import {
 } from '@/lib/sound'
 import { flopLine, volleyComment } from '@/lib/trashTalk'
 import type { TurnSetup } from '@/lib/turnGames'
-import type { GameMode, PlayerRow, TournamentLink } from '@/lib/useLeague'
+import { type GameMode, monthKey, type PlayerRow, type TournamentLink } from '@/lib/useLeague'
 import { type RecapLine, type Verdict, verdictOf } from '@/lib/verdict'
 
 /** Nom d'annonce : le surnom s'il existe, sinon le prénom. */
@@ -139,6 +149,11 @@ function hitFeedback(dart: Dart) {
   vibrate(12)
 }
 
+/** Le fantôme n'a pas de rang de passage. */
+const GHOST_RANK = -1
+
+const dayFormat = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'long' })
+
 const SECTORS = Array.from({ length: 20 }, (_, i) => i + 1)
 
 interface StoredMatch {
@@ -157,6 +172,8 @@ interface StoredMatch {
   tournament?: TournamentMatch
   /** Les clins d'œil déjà joués : chacun ne sort qu'une fois par partie. */
   eggs?: string[]
+  /** Présent quand un joueur seul affronte une partie passée. */
+  ghost?: Ghost
 }
 
 /** Une rencontre de tournoi jouée ici : le résultat s'y inscrit à l'enregistrement. */
@@ -293,6 +310,10 @@ export default function TirerPage() {
   const [turnSetup, setTurnSetup] = useState<TurnSetup | null>(null)
   const [turnJournal, setTurnJournal] = useState<Dart[]>([])
   const [tournamentMatch, setTournamentMatch] = useState<TournamentMatch | null>(null)
+  /** Le fantôme choisi, puis affronté. Au lancement, `start` l'écarte s'il ne vaut plus. */
+  const [ghost, setGhost] = useState<Ghost | null>(null)
+  /** Le fantôme en cours de chargement. */
+  const [summoning, setSummoning] = useState<GhostOption['kind'] | null>(null)
 
   useEffect(preloadBoard, [])
 
@@ -320,6 +341,7 @@ export default function TirerPage() {
       }
       if (stored.tournament) setTournamentMatch(stored.tournament)
       setPlayedEggs(stored.eggs ?? [])
+      setGhost(stored.ghost ?? null)
       setStarted(true)
       return
     }
@@ -386,6 +408,7 @@ export default function TirerPage() {
         ...(withTurn ? { turn: { setup: turnSetup, journal: turnJournal } } : {}),
         ...(tournamentMatch ? { tournament: tournamentMatch } : {}),
         eggs: playedEggs,
+        ...(ghost ? { ghost } : {}),
       } satisfies StoredMatch),
     )
     const thrown = dartsByPlayer.reduce((sum, d) => sum + d.length, 0)
@@ -470,6 +493,7 @@ export default function TirerPage() {
     turnGame,
     tournamentMatch,
     playedEggs,
+    ghost,
   ])
 
   // Si un joueur de la session restaurée a été supprimé entre-temps, on repart à zéro.
@@ -571,6 +595,33 @@ export default function TirerPage() {
     )
     return darts.length > 0 ? { player, darts } : null
   })()
+  const skins = order.map((id, i) =>
+    skinOf(
+      players.find((p) => p.id === id),
+      i,
+    ),
+  )
+  // Le fantôme lance en même temps que le joueur : ses fléchettes se déduisent
+  // du nombre de celles déjà saisies, et l'annulation les retire d'elle-même.
+  const ghostSkin =
+    ghost &&
+    skinOf(
+      players.find((p) => p.id === ghost.playerId),
+      GHOST_RANK,
+    )
+  const ghostDarts = ghost &&
+    ghostSkin && {
+      volley: ghost.darts.slice(
+        currentRound * DARTS_PER_VOLLEY,
+        currentRound * DARTS_PER_VOLLEY + currentVolley.length,
+      ),
+      last: ghost.darts.slice(
+        (globalVolley - 1) * DARTS_PER_VOLLEY,
+        globalVolley * DARTS_PER_VOLLEY,
+      ),
+      skin: ghostSkin,
+    }
+  const gap = ghost ? ghostGap(ghost, dartsByPlayer[0] ?? []) : 0
   // Le finish conseillé au 301, avec les fléchettes qui restent dans la volée.
   const checkout =
     gameMode === '301' && started && !finished
@@ -598,11 +649,27 @@ export default function TirerPage() {
     })
   }
 
+  /** Le fantôme choisi, s'il vaut pour cette partie : un défi classé, joué seul par celui qui l'a appelé. */
+  function ghostFor(lineupIds: string[]): Ghost | null {
+    const alone = lineupIds.length === 1 && lineupIds[0] === ghost?.challenger
+    return alone && gameMode === 'volees' && !powersEnabled ? ghost : null
+  }
+
+  async function callGhost(option: GhostOption) {
+    const challenger = order[0]
+    const name = players.find((p) => p.id === option.playerId)?.name ?? '?'
+    setSummoning(option.kind)
+    const found = await summonGhost(option, challenger, name)
+    setSummoning(null)
+    if (found) setGhost(found)
+    else toast('Ce fantôme ne répond pas. Vérifiez la connexion, puis réessayez.')
+  }
+
   /**
    * Lance la partie avec ces joueurs, dans cet ordre de passage. En revanche
    * (`rematch`), la flétanque garde ses équipes au lieu de les retirer.
    */
-  function start(lineupIds: string[] = order, rematch = false) {
+  function start(lineupIds: string[] = order, rematch = false, foe = ghostFor(lineupIds)) {
     if (lineupIds.length === 0) return
     if (gameMode === 'fletanque' && lineupIds.length !== PLAYERS_PER_MATCH) return
     savedRef.current = false
@@ -616,6 +683,7 @@ export default function TirerPage() {
     setMoment(null)
     setWink(null)
     setPlayedEggs([])
+    setGhost(foe)
     setCeremony('off')
 
     if (turnGame !== null) {
@@ -700,7 +768,9 @@ export default function TirerPage() {
           ? `301, c'est parti !`
           : withPowers
             ? 'Tirage des pouvoirs effectué !'
-            : `C'est parti !`,
+            : foe
+              ? `Face au fantôme de ${foe.name} : ${foe.total} points à battre.`
+              : `C'est parti !`,
       entrance: entranceOf(first, 0),
       relay: relayText(first, true),
       opening: true,
@@ -829,7 +899,11 @@ export default function TirerPage() {
     announce({
       lead: commentaire ?? '',
       entrance: relais && firstTurn ? entranceOf(nextPlayer, nextIndex) : null,
-      relay: sessionDone ? relais : withCheckout(relais, nextIndex, ownDarts),
+      relay: sessionDone
+        ? relais
+        : ghost
+          ? gapCall(ghostGap(ghost, ownDarts))
+          : withCheckout(relais, nextIndex, ownDarts),
       read: winked,
     })
   }
@@ -1089,8 +1163,8 @@ export default function TirerPage() {
         own.length === DARTS_PER_SESSION && best !== undefined && sessionTotal(own) > best
       // Fin de partie : la parole est au sacre, sauf seul, où personne ne gagne.
       const next = (winked = false) => {
-        if (!over) announceVolley(volleyTotal, false, [], winked)
-        else if (order.length === 1 && !winked) announceVolley(volleyTotal, true)
+        if (!over) announceVolley(volleyTotal, false, own, winked)
+        else if (order.length === 1 && !ghost && !winked) announceVolley(volleyTotal, true)
       }
       if (volleyTotal === PERFECT_VOLLEY && currentPlayer) {
         void celebrate(dart, perfect(currentPlayer)).then(() => over || next())
@@ -1289,7 +1363,18 @@ export default function TirerPage() {
         toast('Partie enregistrée — revanche !', 'success')
         // Chacun ouvre à son tour : le joueur suivant commence la revanche.
         // En flétanque, les équipes restent les mêmes et l'ouverture est retirée.
-        start(gameMode === 'fletanque' ? order : [...order.slice(1), order[0]], true)
+        // Son record tombé, c'est cette partie-là qui devient le fantôme à battre.
+        const own = dartsByPlayer[0]
+        const beaten = ghost?.kind === 'record' && sessionTotal(own) > ghost.total
+        const foe = beaten
+          ? {
+              ...ghost,
+              darts: own,
+              total: sessionTotal(own),
+              createdAt: startedAt ?? ghost.createdAt,
+            }
+          : ghost
+        start(gameMode === 'fletanque' ? order : [...order.slice(1), order[0]], true, foe)
         return
       }
       toast('Partie enregistrée — le classement est à jour', 'success')
@@ -1312,7 +1397,7 @@ export default function TirerPage() {
       key={entrance.player.id}
       name={entrance.player.name}
       nickname={entrance.player.nickname}
-      rank={entrance.rank}
+      skin={skinOf(entrance.player, entrance.rank)}
       game={powersActive ? 'Pouvoirs' : gameLabel(gameMode)}
       figures={playerFigures(stats, entrance.player.id)}
       birthday={isBirthday(entrance.player.birthday, new Date())}
@@ -1408,6 +1493,12 @@ export default function TirerPage() {
           ? TURN_GAMES[turnGame].minPlayers
           : 1
     const missing = needed - order.length
+    const foe = ghostFor(order)
+    // Un fantôme n'a de sens qu'à un joueur, sur un défi classé.
+    const rivals =
+      order.length === 1 && gameMode === 'volees' && !powersEnabled
+        ? ghostOptions(stats, order[0], monthKey(new Date()))
+        : []
     const startLabel =
       order.length === 0
         ? 'Choisissez qui tire'
@@ -1417,7 +1508,9 @@ export default function TirerPage() {
             ? 'Lancer la flétanque'
             : turnGame !== null
               ? `Lancer le ${TURN_GAMES[turnGame].label}`
-              : 'Commencer la partie'
+              : foe
+                ? 'Affronter le fantôme'
+                : 'Commencer la partie'
 
     return (
       <div className="stack">
@@ -1543,10 +1636,52 @@ export default function TirerPage() {
             })}
           </div>
         </section>
+        {rivals.length > 0 && (
+          <section>
+            <h2 className="section-title">
+              <span className="step">3</span> Contre un fantôme ?
+            </h2>
+            <p className="mode-hint mode-hint--lead">
+              Une partie passée se rejoue en même temps que la vôtre, fléchette par fléchette. Le
+              défi compte normalement.
+            </p>
+            <div className="chips" role="radiogroup" aria-label="Fantôme à affronter">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={foe === null}
+                className={foe === null ? 'chip chip--on' : 'chip'}
+                onClick={() => setGhost(null)}
+              >
+                Sans fantôme
+              </button>
+              {rivals.map((option) => {
+                const chosen = foe?.kind === option.kind
+                const label =
+                  option.kind === 'record'
+                    ? 'Son record'
+                    : `${players.find((p) => p.id === option.playerId)?.name ?? '?'}, en tête ce mois-ci`
+                return (
+                  <button
+                    key={option.kind}
+                    type="button"
+                    role="radio"
+                    aria-checked={chosen}
+                    className={chosen ? 'chip chip--on' : 'chip'}
+                    disabled={summoning !== null}
+                    onClick={() => void callGhost(option)}
+                  >
+                    {summoning === option.kind ? 'Il arrive…' : `${label} : ${option.total}`}
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        )}
         <button
           type="button"
           className="button-primary"
-          disabled={missing > 0}
+          disabled={missing > 0 || summoning !== null}
           onClick={() => start()}
         >
           {startLabel}
@@ -1562,6 +1697,7 @@ export default function TirerPage() {
         ? ([0, 1] as Side[]).map((side) => ({
             playerId: `equipe-${side}`,
             rank: side,
+            skin: stockSkin(side),
             name: `${SIDE_LABEL[side]} — ${teamRoster(side)}`,
             people: teamPlayers(side).map((i) => fletPlayer(i)?.name ?? '?'),
             total: fletReplay.scores[side],
@@ -1575,6 +1711,7 @@ export default function TirerPage() {
             const base = {
               playerId,
               rank,
+              skin: skins[rank],
               name,
               people: [name],
               won: false,
@@ -1609,11 +1746,39 @@ export default function TirerPage() {
               record: total > (bestByPlayer.get(playerId) ?? -1),
             }
           })
+    if (ghost && ghostSkin) {
+      const total = ghost.total
+      const name = `Fantôme de ${ghost.name}`
+      lines.push({
+        playerId: GHOST_ID,
+        rank: GHOST_RANK,
+        skin: ghostSkin,
+        name,
+        people: [name],
+        total,
+        score: `${total} points`,
+        won: false,
+        record: false,
+        sub: `défi du ${dayFormat.format(new Date(ghost.createdAt))}`,
+      })
+    }
     return lines.sort((a, b) => Number(b.won) - Number(a.won) || b.total - a.total)
   }
 
   /** Ce que l'annonceur dit du vainqueur, et le thème sur lequel il sort. */
   function crowning({ winners }: Verdict): { call: string; signature: string | null } {
+    if (ghost) {
+      const player = fletPlayer(0)
+      const spectre = `le fantôme de ${ghost.name}`
+      if (winners.length > 1)
+        return { call: `Égalité entre ${stageName(player)} et ${spectre} !`, signature: null }
+      return winners[0].playerId === GHOST_ID
+        ? { call: `Le fantôme de ${ghost.name} l’emporte !`, signature: null }
+        : {
+            call: `${stageName(player)} bat ${ghost.kind === 'record' ? 'son propre fantôme' : spectre} !`,
+            signature: signatureOf(player),
+          }
+    }
     const champions = winners.flatMap(({ rank }) =>
       gameMode === 'fletanque' ? teamPlayers(rank as Side).map(fletPlayer) : [fletPlayer(rank)],
     )
@@ -1632,7 +1797,9 @@ export default function TirerPage() {
   }
 
   const recap = finished ? buildRecap() : []
-  const verdict = verdictOf(recap)
+  const outcome = verdictOf(recap)
+  // Contre un fantôme, on joue seul : personne n'est dernier.
+  const verdict = outcome && (ghost ? { ...outcome, last: [] } : outcome)
   // Tant que la fête dure, l'écran de partie reste en place derrière elle.
   const applauding = moment !== null || wink !== null
   const celebrating = ceremony === 'armed' && (applauding || verdict !== null)
@@ -1736,6 +1903,7 @@ export default function TirerPage() {
           game={turnGame}
           replay={turnReplay}
           names={order.map((id) => players.find((p) => p.id === id)?.name ?? '?')}
+          skins={skins}
           onThrow={throwDart}
           onUndo={undo}
           undoDisabled={turnJournal.length === 0}
@@ -1946,7 +2114,38 @@ export default function TirerPage() {
               </li>
             )
           })}
+          {ghost && (
+            <li className="scoreboard__row scoreboard__row--ghost">
+              <span className="scoreboard__who">
+                <span className="scoreboard__name">Fantôme de {ghost.name}</span>
+                <span className="scoreboard__detail">
+                  {ghost.total} points le {dayFormat.format(new Date(ghost.createdAt))}
+                </span>
+              </span>
+              <RollingNumber
+                className="scoreboard__score"
+                value={sessionTotal(ghost.darts.slice(0, thrownCount))}
+              />
+            </li>
+          )}
         </ol>
+
+        {ghost && thrownCount > 0 && (
+          <p
+            className={`ghost-gap ghost-gap--${gap > 0 ? 'devant' : gap < 0 ? 'derriere' : 'egal'}`}
+          >
+            <span className="ghost-gap__value">
+              {gap > 0 ? `+${gap}` : gap < 0 ? `−${-gap}` : '='}
+            </span>
+            <span>
+              {gap > 0
+                ? 'devant le fantôme'
+                : gap < 0
+                  ? 'derrière le fantôme'
+                  : 'à égalité avec le fantôme'}
+            </span>
+          </p>
+        )}
 
         {powersActive && powersReplay !== null && assignments !== null && (
           <div className="powers-bar">
@@ -2111,6 +2310,8 @@ export default function TirerPage() {
           }
           lastVolley={previousVolley}
           thrower={currentPlayerIndex}
+          skins={skins}
+          ghost={ghostDarts}
           onThrow={throwDart}
           onUndo={undo}
           undoDisabled={

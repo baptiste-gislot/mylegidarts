@@ -1,8 +1,12 @@
+import type { DartSkin } from './dartSkins'
+
 /** Une ligne du récapitulatif de fin : un joueur, ou une équipe en flétanque. */
 export interface RecapLine {
   playerId: string
-  /** Rang dans l'ordre de passage (ou numéro d'équipe) : il donne la couleur. */
+  /** Rang dans l'ordre de passage (ou numéro d'équipe). */
   rank: number
+  /** Ses fléchettes, qui donnent sa couleur au sacre. */
+  skin: DartSkin
   name: string
   /** Les prénoms à l'affiche du sacre : un joueur, ou les deux d'une équipe. */
   people: string[]

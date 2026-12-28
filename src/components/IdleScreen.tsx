@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { updateReady, watchForUpdates } from '@/lib/appUpdate'
 import { isBirthday, moodOf } from '@/lib/calendar'
+import { readSkin } from '@/lib/dartSkins'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import { hasMatchInProgress } from '@/lib/matchInProgress'
 import { playerFigures } from '@/lib/playerFigures'
@@ -158,6 +159,8 @@ function IdleScreen({ throws }: { throws: number }) {
 
   const celebrated = players.filter((p) => isBirthday(p.birthday, now))
 
+  const skins = players.flatMap((p) => readSkin(p.dart) ?? [])
+
   const slides: Slide[] = [
     ...(celebrated.length > 0 ? (['anniversaire'] as const) : []),
     ...(upcoming.length > 0 ? (['tournoi'] as const) : []),
@@ -172,7 +175,7 @@ function IdleScreen({ throws }: { throws: number }) {
 
   return (
     <div className="attente" role="region" aria-label="Écran d’attente">
-      <IdleBoard shot={step} throws={throws} mood={moodOf(now)} />
+      <IdleBoard shot={step} throws={throws} mood={moodOf(now)} skins={skins} />
       <header className="attente__bar">
         <span className="attente__bug" aria-hidden="true">
           <span>MyLegi</span>

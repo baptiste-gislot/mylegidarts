@@ -1,8 +1,8 @@
 'use client'
 
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react'
+import { skinColor } from '@/lib/dartSkins'
 import { fireConfetti, vibrate } from '@/lib/effects'
-import { playerColor } from '@/lib/playerColors'
 import { crowd, fanfare, hush, playSignature, say, soundsEnabled } from '@/lib/sound'
 import type { RecapLine, Verdict } from '@/lib/verdict'
 import type { BoardHandle } from './Board3D'
@@ -63,7 +63,7 @@ export function Sacre({ verdict, game, call, signature, pique, board, onDone }: 
       const floor = wait(SACRE_MS)
       await wait(WIPE_MS)
       if (cancelled) return
-      stage.current?.ceremony('sacre', playerColor(verdict.winners[0].rank))
+      stage.current?.ceremony('sacre', verdict.winners[0].skin)
       void fireConfetti('record')
       if (soundsEnabled()) {
         await Promise.race([say(call), wait(VOICE_MAX_MS)])
@@ -74,7 +74,7 @@ export function Sacre({ verdict, game, call, signature, pique, board, onDone }: 
       if (cancelled) return
       if (verdict.last.length > 0) {
         setPhase('pique')
-        stage.current?.ceremony('pique', playerColor(verdict.last[0].rank))
+        stage.current?.ceremony('pique', verdict.last[0].skin)
         hush()
         const people = peopleOf(verdict.last)
         const verdictLine = `${people.join(' et ')}, dernier${people.length > 1 ? 's' : ''}.`
@@ -110,7 +110,7 @@ export function Sacre({ verdict, game, call, signature, pique, board, onDone }: 
       className={`sacre sacre--${phase}${flat ? ' sacre--flat' : ''}`}
       style={
         {
-          '--winner': playerColor(lines[0].rank),
+          '--winner': skinColor(lines[0].skin),
           '--letters': Math.max(6, names.length),
         } as CSSProperties
       }

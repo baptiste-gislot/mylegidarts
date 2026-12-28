@@ -1,7 +1,7 @@
 'use client'
 
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react'
-import { playerColor } from '@/lib/playerColors'
+import { type DartSkin, skinColor } from '@/lib/dartSkins'
 import type { PlayerFigure } from '@/lib/playerFigures'
 import type { BoardHandle } from './Board3D'
 
@@ -15,8 +15,8 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 interface EntreeProps {
   name: string
   nickname: string | null
-  /** Rang de passage, qui donne la couleur. */
-  rank: number
+  /** Ses fléchettes, qui donnent la couleur. */
+  skin: DartSkin
   game: string
   figures: PlayerFigure[]
   /** C'est son anniversaire. */
@@ -35,7 +35,7 @@ interface EntreeProps {
 export function Entree({
   name,
   nickname,
-  rank,
+  skin,
   game,
   figures,
   birthday,
@@ -44,9 +44,9 @@ export function Entree({
   onSkip,
 }: EntreeProps) {
   const [phase, setPhase] = useState<'noir' | 'scene' | 'fond'>('noir')
-  const doneRef = useRef(onDone)
+  const latest = useRef({ onDone, skin })
   useEffect(() => {
-    doneRef.current = onDone
+    latest.current = { onDone, skin }
   })
 
   useEffect(() => {
@@ -55,24 +55,24 @@ export function Entree({
       const ready = board.current?.whenReady().then(() => true) ?? false
       const live = await Promise.race([ready, wait(BOARD_MAX_MS).then(() => false)])
       if (cancelled) return
-      if (live) board.current?.ceremony('entree', playerColor(rank))
+      if (live) board.current?.ceremony('entree', latest.current.skin)
       setPhase(live ? 'scene' : 'fond')
       await wait(ENTRANCE_MS)
-      if (!cancelled) doneRef.current()
+      if (!cancelled) latest.current.onDone()
     }
     void run()
     return () => {
       cancelled = true
       board.current?.ceremony(null)
     }
-  }, [board, rank])
+  }, [board])
 
   return (
     <div
       className={`entree entree--${phase}`}
       style={
         {
-          '--player': playerColor(rank),
+          '--player': skinColor(skin),
           '--letters': Math.max(5, name.length),
         } as CSSProperties
       }

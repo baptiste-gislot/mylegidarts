@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import type { BenchLine, Level, Stage } from '@/lib/board3d/stage'
+import { stockSkin } from '@/lib/dartSkins'
 import type { FrameReport } from '@/lib/frameStats'
 import type { Impact } from '@/lib/realBoard'
 import { DARTS_PER_VOLLEY, dartLabel, dartValue, PERFECT_VOLLEY, sessionTotal } from '@/lib/scoring'
@@ -14,7 +15,7 @@ const LEVELS: { id: Level; label: string }[] = [
   { id: 'allégé', label: 'Allégé' },
   { id: 'minimal', label: 'Minimal' },
 ]
-const FLIGHT_COLOR = '#ffd23f'
+const SKIN = stockSkin(0)
 /** Sans carte graphique, Chromium calcule la 3D au processeur : inutilisable en partie. */
 const SOFTWARE_GPU = /swiftshader|llvmpipe|softpipe|software|basic render/i
 
@@ -49,14 +50,14 @@ export default function Cible3DPage() {
     setThrows(next)
     stageRef.current?.show(
       next.flatMap((entry) => entry ?? []),
-      FLIGHT_COLOR,
+      SKIN,
     )
   }
 
   /** Ajoute un lancer ; une volée pleine se retire de la cible au lancer suivant. */
   function addThrow(entry: Throw) {
     const full = throwsRef.current.length === DARTS_PER_VOLLEY
-    if (full) stageRef.current?.show([], FLIGHT_COLOR)
+    if (full) stageRef.current?.show([], SKIN)
     if (!entry) thock('miss')
     record([...(full ? [] : throwsRef.current), entry])
   }

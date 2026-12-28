@@ -39,6 +39,16 @@ En flétanque, deux joueurs qui jouent ensemble contre deux autres.
 Une surprise de quatre secondes au plus qu'une volée ou un joueur déclenche en partie. Il ne change jamais le score et ne sort qu'une fois par partie.
 _Avoid_: Easter egg
 
+**Fantôme**:
+Un défi déjà joué, rejoué fléchette par fléchette face à un joueur seul : son propre record, ou la meilleure partie du leader du défi du mois. Il n'est ni enregistré ni classé ; la partie de celui qui l'affronte l'est normalement.
+
+**Fléchettes**:
+Au réglage d'un joueur, l'apparence de ses fléchettes sur la cible 3D : ailettes, couleur et fût. Sans réglage, il tire avec les fléchettes de série.
+_Avoid_: Skin
+
+**Modèle rare**:
+Des fléchettes qu'un trophée débloque, trophées secrets compris.
+
 ## Classements
 
 **Défi du mois**:

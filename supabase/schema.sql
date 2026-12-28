@@ -10,10 +10,14 @@ create table if not exists public.players (
   signature_path text,
   -- Anniversaire « MM-JJ », sans l'année.
   birthday text,
+  -- Ses fléchettes : { shape, color, barrel, rare } (lib/dartSkins.ts).
+  dart jsonb,
   created_at timestamptz not null default now(),
   constraint players_name_unique unique (name),
   constraint players_birthday_check
-    check (birthday ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+    check (birthday ~ '^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'),
+  constraint players_dart_check
+    check (jsonb_typeof(dart) = 'object' and pg_column_size(dart) < 500)
 );
 
 -- Un tournoi ne stocke que ce qui ne se déduit pas des parties : sa
@@ -214,7 +218,7 @@ create table if not exists public.schema_version (
 );
 alter table public.schema_version enable row level security;
 create policy "version open read" on public.schema_version for select using (true);
-insert into public.schema_version (id, version) values (1, 13)
+insert into public.schema_version (id, version) values (1, 14)
 on conflict (id) do update set version = 12;
 
 -- ---------- Signatures sonores (storage) ----------

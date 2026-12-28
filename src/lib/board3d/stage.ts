@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 import type { Mood } from '@/lib/calendar'
+import { type DartSkin, skinColor, stockSkin } from '@/lib/dartSkins'
 import type { Prank } from '@/lib/eggs'
 import { type FrameReport, frameReport } from '@/lib/frameStats'
 import { dartAt, FLIGHT_MS, type Impact } from '@/lib/realBoard'
@@ -9,6 +9,7 @@ import { createDartKit, type DartModel } from './dartModel'
 import { buildDecor } from './decor'
 import { buildFace } from './face'
 import { createLens, LENS_LAYER, LENS_SIZE } from './lens'
+import { dismantle, roomEnvironment } from './room'
 import { MM } from './units'
 
 /** Les réglages d'image, du plus riche au plus léger. */
@@ -56,9 +57,11 @@ export interface Stage {
    * Met la cible dans cet état : les nouvelles fléchettes arrivent en vol
    * (sauf `instant`), celles qui n'y sont plus sont retirées.
    */
-  show: (impacts: Impact[], color: string, instant?: boolean) => void
+  show: (impacts: Impact[], skin: DartSkin, instant?: boolean) => void
+  /** Même chose pour les fléchettes d'un fantôme : translucides, sans bruit ni ralenti. */
+  haunt: (impacts: Impact[], skin: DartSkin, instant?: boolean) => void
   /** La main passe : la caméra se décale puis revient de face, le plateau s'éclaire. */
-  handOver: (color: string) => void
+  handOver: (skin: DartSkin) => void
   /** Rejoue la dernière fléchette plantée, façon réalisation TV. Faux si rien à rejouer. */
   replay: () => boolean
   /** Rend l'image à la partie avant la fin du ralenti. */
@@ -66,10 +69,10 @@ export interface Stage {
   /**
    * Les temps forts : « entree » traverse la salle éteinte jusqu'à la cible, qui
    * s'allume et finit de face, prête à jouer ; « sacre » tourne autour de la cible
-   * dans la couleur du vainqueur ; « pique » cadre une fléchette du dernier qui se
+   * dans la couleur des fléchettes du vainqueur ; « pique » cadre une fléchette du dernier qui se
    * décroche.
    */
-  ceremony: (kind: Ceremony | null, color: string) => void
+  ceremony: (kind: Ceremony | null, skin?: DartSkin) => void
   /** Un clin d'œil du plateau, qui finit toujours cible en place ; null l'interrompt. */
   prank: (kind: Prank | null) => void
   /** Rendu en gros pixels ; la visée garde toute sa précision. */
@@ -86,6 +89,8 @@ interface PlantedDart {
   start: number
   duration: number
   landed: boolean
+  /** Une fléchette de fantôme. */
+  spectral: boolean
 }
 
 const FOV = 28
@@ -96,6 +101,8 @@ const FRAME_SIZE = 5.65
 /** Inclinaison d'une fléchette plantée, empennage vers le haut. */
 const TILT = 0.34
 const FLIGHT_S = FLIGHT_MS / 1000
+/** Le fantôme lance un souffle après le joueur. */
+const GHOST_LAG_S = 0.14
 /** Durée du retrait d'une fléchette. */
 const RETIRE_S = 0.3
 /** Durée du mouvement de caméra entre deux tours. */
@@ -168,11 +175,7 @@ export function createStage(options: StageOptions): Stage {
 
   const scene = new THREE.Scene()
   scene.background = new THREE.Color('#060a1c')
-  const pmrem = new THREE.PMREMGenerator(renderer)
-  const room = new RoomEnvironment()
-  const environment = pmrem.fromScene(room, 0.04)
-  room.dispose()
-  pmrem.dispose()
+  const environment = roomEnvironment(renderer)
   scene.environment = environment.texture
   scene.environmentIntensity = ROOM_LIGHT
 
@@ -202,17 +205,23 @@ export function createStage(options: StageOptions): Stage {
   const lens = createLens()
 
   const kit = createDartKit()
-  // Une fléchette témoin garde les shaders compilés : pas d'à-coup au premier lancer.
-  const witness = kit.build('#ffffff', DART_LAYER, LENS_LAYER)
-  scene.add(witness.pivot)
+  // Des fléchettes témoins (unie, à motif, translucide) gardent les shaders
+  // compilés : pas d'à-coup au premier lancer.
+  const witnesses = [
+    kit.build(stockSkin(0), DART_LAYER, LENS_LAYER),
+    kit.build({ ...stockSkin(0), rare: 'damier' }, DART_LAYER, LENS_LAYER),
+    kit.build(stockSkin(0), DART_LAYER, LENS_LAYER, true),
+  ]
+  for (const witness of witnesses) scene.add(witness.pivot)
   renderer.compile(scene, camera)
-  witness.pivot.visible = false
+  for (const witness of witnesses) witness.pivot.visible = false
 
   const view = { width: 1, height: 1 }
   /** Centre de la zone de la cible, en pixels. */
   const focus = { x: 0.5, y: 0.5, size: 1 }
   let level: Level = 'complet'
   let darts: PlantedDart[] = []
+  let ghosts: PlantedDart[] = []
   let leaving: { dart: PlantedDart; start: number }[] = []
   let cursor: { x: number; y: number } | null = null
   let replayStart: number | null = null
@@ -314,8 +323,11 @@ export function createStage(options: StageOptions): Stage {
       return
     }
     // Le navigateur arrondit la position d'un clic au pixel : on garde celle du
-    // survol, pour compter exactement le segment que montre la loupe.
-    const { x, y } = cursor ?? local(event)
+    // survol, pour compter exactement le segment que montre la loupe. Si les deux
+    // s'écartent davantage, le survol est périmé : c'est le clic qui compte.
+    const at = local(event)
+    const hovered = cursor && Math.hypot(cursor.x - at.x, cursor.y - at.y) < 2 ? cursor : at
+    const { x, y } = hovered
     const impact = impactAt(x, y)
     if (impact) options.onPick(impact)
   }
@@ -330,17 +342,18 @@ export function createStage(options: StageOptions): Stage {
 
   /* ---------- Fléchettes ---------- */
 
-  function plant(impact: Impact, color: string, instant = calm) {
-    const model = kit.build(color, DART_LAYER, LENS_LAYER)
+  function plant(impact: Impact, skin: DartSkin, instant = calm, spectral = false): PlantedDart {
+    const model = kit.build(skin, DART_LAYER, LENS_LAYER, spectral)
     model.mark.position.set(impact.x * MM, impact.y * MM, 0.02)
     rig.add(model.pivot, model.mark)
-    darts.push({
+    return {
       model,
       impact,
-      start: instant ? now - WOBBLE_S : now,
+      start: instant ? now - WOBBLE_S : now + (spectral ? GHOST_LAG_S : 0),
       duration: instant ? 0 : FLIGHT_S,
       landed: instant && !calm,
-    })
+      spectral,
+    }
   }
 
   function remove(dart: PlantedDart) {
@@ -368,26 +381,37 @@ export function createStage(options: StageOptions): Stage {
     if (leaving.length > 0) renderer.shadowMap.needsUpdate = true
   }
 
-  function show(impacts: Impact[], color: string, instant = false) {
-    endReplay()
+  /** Garde les fléchettes encore demandées, retire les autres ; dit celles qui manquent. */
+  function reconcile(planted: PlantedDart[], impacts: Impact[]) {
     const missing = [...impacts]
     const kept: PlantedDart[] = []
-    for (const planted of darts) {
-      const i = missing.findIndex((impact) => sameSpot(impact, planted.impact))
-      if (i === -1) retire(planted)
+    for (const dart of planted) {
+      const i = missing.findIndex((impact) => sameSpot(impact, dart.impact))
+      if (i === -1) retire(dart)
       else {
         missing.splice(i, 1)
-        kept.push(planted)
+        kept.push(dart)
       }
     }
-    darts = kept
+    return { kept, missing }
+  }
+
+  function show(impacts: Impact[], skin: DartSkin, instant = false) {
+    endReplay()
+    const { kept, missing } = reconcile(darts, impacts)
     // Une fléchette arrive : la caméra est aussitôt de face.
     if (missing.length > 0) handOverStart = null
-    for (const impact of missing) plant(impact, color, instant || calm)
+    darts = [...kept, ...missing.map((impact) => plant(impact, skin, instant || calm))]
+  }
+
+  function haunt(impacts: Impact[], skin: DartSkin, instant = false) {
+    const { kept, missing } = reconcile(ghosts, impacts)
+    ghosts = [...kept, ...missing.map((impact) => plant(impact, skin, instant || calm, true))]
   }
 
   function land(entry: PlantedDart) {
     entry.landed = true
+    if (entry.spectral) return
     const dart = entry.impact
     if (dart.sector !== 0) {
       const color = dart.sector === 25 || dart.mult === 3 ? '#ffd23f' : '#5f7dff'
@@ -470,21 +494,22 @@ export function createStage(options: StageOptions): Stage {
     scene.environmentIntensity = ROOM_LIGHT * THREE.MathUtils.lerp(0.25, 1, share)
   }
 
-  function ceremony(kind: Ceremony | null, color: string) {
+  function ceremony(kind: Ceremony | null, skin: DartSkin = stockSkin(0)) {
     endReplay()
     if (slipping) remove(slipping)
     slipping = null
-    finale = kind && { kind, color, start: now, pulsed: Number.NEGATIVE_INFINITY }
+    finale = kind && { kind, color: skinColor(skin), start: now, pulsed: Number.NEGATIVE_INFINITY }
     light(1)
     if (kind !== 'pique') return
     decor.cheerUntil(now)
-    const model = kit.build(color, DART_LAYER, LENS_LAYER)
+    const model = kit.build(skin, DART_LAYER, LENS_LAYER)
     model.mark.visible = false
     rig.add(model.pivot, model.mark)
-    slipping = { model, impact: SLIP.spot, start: now, duration: 0, landed: true }
+    slipping = { model, impact: SLIP.spot, start: now, duration: 0, landed: true, spectral: false }
     // Les fléchettes de la partie laissent la cible au dernier.
-    for (const dart of darts) retire(dart)
+    for (const dart of [...darts, ...ghosts]) retire(dart)
     darts = []
+    ghosts = []
   }
 
   /** Ondes de lumière de l'entrée et du sacre, chute de la fléchette pour la pique. */
@@ -708,6 +733,7 @@ export function createStage(options: StageOptions): Stage {
 
     moveCamera()
     for (const entry of darts) moveDart(entry)
+    for (const entry of ghosts) moveDart(entry)
     moveLeaving()
     moveCeremony()
     movePrank()
@@ -726,10 +752,11 @@ export function createStage(options: StageOptions): Stage {
 
   function clear() {
     setPrank(null)
-    ceremony(null, '')
-    for (const dart of darts) remove(dart)
+    ceremony(null)
+    for (const dart of [...darts, ...ghosts]) remove(dart)
     for (const { dart } of leaving) remove(dart)
     darts = []
+    ghosts = []
     leaving = []
   }
 
@@ -756,7 +783,7 @@ export function createStage(options: StageOptions): Stage {
       for (const x of [-12, 0, 12]) {
         await wait(700)
         if (disposed) return null
-        plant({ sector: 20, mult: 3, x, y: 103 }, '#ffd23f')
+        darts.push(plant({ sector: 20, mult: 3, x, y: 103 }, stockSkin(0)))
       }
       await wait(1200)
       const aiming = frameReport(sampler)
@@ -791,9 +818,10 @@ export function createStage(options: StageOptions): Stage {
     },
     setLevel,
     show,
-    handOver: (color) => {
+    haunt,
+    handOver: (skin) => {
       if (!calm) handOverStart = now
-      decor.pulse(color, 0.55, now)
+      decor.pulse(skinColor(skin), 0.55, now)
     },
     replay: startReplay,
     cutReplay: endReplay,
@@ -814,21 +842,12 @@ export function createStage(options: StageOptions): Stage {
       renderer.setAnimationLoop(null)
       observer.disconnect()
       clear()
-      witness.dispose()
+      for (const witness of witnesses) witness.dispose()
       kit.dispose()
       lens.dispose()
       environment.dispose()
       key.dispose()
-      scene.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return
-        object.geometry.dispose()
-        for (const material of [object.material].flat() as THREE.MeshStandardMaterial[]) {
-          material.map?.dispose()
-          material.dispose()
-        }
-      })
-      renderer.dispose()
-      renderer.forceContextLoss()
+      dismantle(scene, renderer)
       region.removeEventListener('pointermove', onMove)
       region.removeEventListener('pointerleave', onLeave)
       region.removeEventListener('click', onClick)

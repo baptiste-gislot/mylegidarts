@@ -2,6 +2,7 @@
 
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { DartSkin } from './dartSkins'
 import { countGames, fetchAll } from './fetchAll'
 import type { SessionFletanque } from './fletanque'
 import type { TurnGameId } from './gameCatalog'
@@ -36,6 +37,8 @@ export interface PlayerRow {
   signature_path: string | null
   /** « MM-JJ », sans l'année. Absent tant que la migration v13 n'est pas passée. */
   birthday?: string | null
+  /** Ses fléchettes (voir dartSkins.ts). Absent tant que la migration v14 n'est pas passée. */
+  dart?: unknown
   created_at: string
 }
 
@@ -116,6 +119,8 @@ export interface LeagueData {
   setSignature: (playerId: string, file: File | null) => Promise<string | null>
   /** Enregistre (« MM-JJ ») ou efface (null) l'anniversaire d'un joueur. */
   setBirthday: (playerId: string, birthday: string | null) => Promise<string | null>
+  /** Enregistre les fléchettes d'un joueur ; null lui rend celles de série. */
+  setDart: (playerId: string, dart: DartSkin | null) => Promise<string | null>
   addPunchline: (punchline: Punchline) => Promise<string | null>
   updatePunchline: (id: string, text: string, threshold: number) => Promise<string | null>
   removePunchline: (id: string) => Promise<string | null>
@@ -341,6 +346,14 @@ export function useLeague(): LeagueData {
     return null
   }
 
+  async function setDart(playerId: string, dart: DartSkin | null): Promise<string | null> {
+    if (!supabase) return 'Supabase n’est pas configuré.'
+    const { error: err } = await supabase.from('players').update({ dart }).eq('id', playerId)
+    if (err) return err.message
+    await refetch()
+    return null
+  }
+
   /** Dépose (file) ou retire (null) la signature sonore d'un joueur. */
   async function setSignature(playerId: string, file: File | null): Promise<string | null> {
     if (!supabase) return 'Supabase n’est pas configuré.'
@@ -465,6 +478,7 @@ export function useLeague(): LeagueData {
     setNickname,
     setSignature,
     setBirthday,
+    setDart,
     addPunchline,
     updatePunchline,
     removePunchline,

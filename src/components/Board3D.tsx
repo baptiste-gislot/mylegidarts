@@ -3,8 +3,8 @@
 import { type Ref, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import type { Ceremony, Stage } from '@/lib/board3d/stage'
 import { moodOf } from '@/lib/calendar'
+import type { DartSkin } from '@/lib/dartSkins'
 import type { Prank } from '@/lib/eggs'
-import { playerColor } from '@/lib/playerColors'
 import { type Impact, impactOf } from '@/lib/realBoard'
 import { isRetro, subscribeRetro } from '@/lib/retro'
 import { type Dart, dartLabel, dartValue } from '@/lib/scoring'
@@ -26,9 +26,16 @@ export interface BoardHandle {
    */
   replay: (onImpact: () => void) => Promise<void> | null
   cut: () => void
-  ceremony: (kind: Ceremony | null, color?: string) => void
+  ceremony: (kind: Ceremony | null, skin?: DartSkin) => void
   /** Le plateau fait des siennes, volée en place, jusqu'à `prank(null)`. */
   prank: (kind: Prank | 'fixe' | null) => void
+}
+
+/** Le fantôme sur la cible : ses fléchettes de la volée en cours, et de la précédente. */
+export interface GhostDarts {
+  volley: Dart[]
+  last: Dart[]
+  skin: DartSkin
 }
 
 interface Board3DProps {
@@ -39,6 +46,9 @@ interface Board3DProps {
   lastVolley: { player: number; darts: Dart[] } | null
   /** Rang du joueur à la cible. */
   thrower: number
+  /** Les fléchettes de chacun, dans l'ordre de passage. */
+  skins: DartSkin[]
+  ghost?: GhostDarts | null
   onThrow: (dart: Dart) => void
   /** La 3D ne démarre pas, ou s'est arrêtée. */
   onFail: () => void
@@ -51,7 +61,16 @@ const impactsOf = (darts: (Dart | null)[]): Impact[] =>
  * La cible 3D de l'écran de partie : le plateau en fond d'écran, et la zone
  * où l'on vise à la loupe. Three.js n'est chargé qu'ici, à l'usage.
  */
-export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: Board3DProps) {
+export function Board3D({
+  ref,
+  volley,
+  lastVolley,
+  thrower,
+  skins,
+  ghost = null,
+  onThrow,
+  onFail,
+}: Board3DProps) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const regionRef = useRef<HTMLDivElement>(null)
   const aimRef = useRef<HTMLParagraphElement>(null)
@@ -89,7 +108,7 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
         return over
       },
       cut: () => stageRef.current?.cutReplay(),
-      ceremony: (kind, color = '') => stageRef.current?.ceremony(kind, color),
+      ceremony: (kind, skin) => stageRef.current?.ceremony(kind, skin),
       prank: (kind) => {
         holdRef.current?.release()
         holdRef.current = null
@@ -173,7 +192,13 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
 
   // La cible suit la partie. Comparer le contenu, pas les tableaux : ils sont
   // reconstruits à chaque rendu, et la volée achevée se replanterait.
-  const scene = JSON.stringify({ volley, lastVolley, thrower } satisfies Partial<Board3DProps>)
+  const scene = JSON.stringify({
+    volley,
+    lastVolley,
+    thrower,
+    skins,
+    ghost,
+  } satisfies Partial<Board3DProps>)
   /** Dernière volée achevée déjà montrée ; null tant que rien n'est affiché. */
   const settledRef = useRef<string | null>(null)
   const settlingRef = useRef(false)
@@ -183,8 +208,14 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
       settledRef.current = null
       return
     }
-    const next = JSON.parse(scene) as Pick<Board3DProps, 'volley' | 'lastVolley' | 'thrower'>
-    const color = playerColor(next.thrower)
+    const next = JSON.parse(scene) as Pick<
+      Board3DProps,
+      'volley' | 'lastVolley' | 'thrower' | 'skins' | 'ghost'
+    >
+    const skin = next.skins[next.thrower]
+    const haunt = (darts: Dart[], instant?: boolean) => {
+      if (next.ghost) stage.haunt(impactsOf(darts), next.ghost.skin, instant)
+    }
     const settled = JSON.stringify(next.lastVolley)
     const first = settledRef.current === null
     const passed = !first && settledRef.current !== settled
@@ -195,21 +226,27 @@ export function Board3D({ ref, volley, lastVolley, thrower, onThrow, onFail }: B
     if (thrown > 0 || !passed || !next.lastVolley) {
       // Première fléchette d'une volée : la cible se vide d'abord, même si elle
       // tombe exactement où était une précédente.
-      if (settlingRef.current && thrown === 1) stage.show([], color)
+      if (settlingRef.current && thrown === 1) {
+        stage.show([], skin)
+        haunt([])
+      }
       settlingRef.current = false
-      stage.show(current, color, first)
+      stage.show(current, skin, first)
+      haunt(next.ghost?.volley ?? [], first)
       return
     }
 
     settlingRef.current = true
-    stage.show(impactsOf(next.lastVolley.darts), playerColor(next.lastVolley.player))
+    stage.show(impactsOf(next.lastVolley.darts), next.skins[next.lastVolley.player])
+    haunt(next.ghost?.last ?? [])
     let cancelled = false
     const timer = setTimeout(async () => {
       await playbackRef.current?.over
       await holdRef.current?.over
       if (cancelled) return
-      stage.show([], color)
-      stage.handOver(color)
+      stage.show([], skin)
+      haunt([])
+      stage.handOver(skin)
     }, SETTLE_MS)
     return () => {
       cancelled = true

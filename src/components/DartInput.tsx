@@ -1,9 +1,10 @@
 'use client'
 
 import { type Ref, useState, useSyncExternalStore } from 'react'
+import type { DartSkin } from '@/lib/dartSkins'
 import { BOARD_SECTORS } from '@/lib/heatmap'
 import type { Dart } from '@/lib/scoring'
-import { Board3D, type BoardHandle } from './Board3D'
+import { Board3D, type BoardHandle, type GhostDarts } from './Board3D'
 
 /** Un poste à souris : le même critère que la mise en page du plateau (globals.css). */
 const DESK = '(hover: hover) and (pointer: fine) and (min-width: 900px)'
@@ -28,6 +29,9 @@ interface DartInputProps {
   lastVolley: { player: number; darts: Dart[] } | null
   /** Rang du joueur à la cible. */
   thrower: number
+  /** Les fléchettes de chacun, dans l'ordre de passage. */
+  skins: DartSkin[]
+  ghost?: GhostDarts | null
   onThrow: (dart: Dart) => void
   onUndo: () => void
   undoDisabled: boolean
@@ -43,6 +47,8 @@ export function DartInput({
   volley,
   lastVolley,
   thrower,
+  skins,
+  ghost,
   onThrow,
   onUndo,
   undoDisabled,
@@ -73,6 +79,8 @@ export function DartInput({
             volley={volley}
             lastVolley={lastVolley}
             thrower={thrower}
+            skins={skins}
+            ghost={ghost}
             onThrow={onThrow}
             onFail={() => setFailed(true)}
           />

@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useState } from 'react'
 import { BadgeGrid } from '@/components/BadgeGrid'
-import { DartHeatmap } from '@/components/DartHeatmap'
+import { DartLocker } from '@/components/DartLocker'
 import { GameRecord } from '@/components/GameRecord'
+import { ImpactBoard } from '@/components/ImpactBoard'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { ScoreChart } from '@/components/ScoreChart'
 import { SetupNotice } from '@/components/SetupNotice'
@@ -71,6 +72,7 @@ export default function ProfilPage() {
           </p>
         </div>
         <GameRecord playerId={id} />
+        {'dart' in player && <DartLocker key={id} player={player} badges={computeBadges([], [])} />}
       </div>
     )
   }
@@ -186,6 +188,9 @@ export default function ProfilPage() {
         <BadgeGrid badges={badges} />
       </section>
 
+      {/* La colonne n'existe qu'une fois la migration v14 passée. */}
+      {'dart' in player && <DartLocker key={id} player={player} badges={badges} />}
+
       {own.length >= 2 && (
         <section>
           <h2 className="section-title">Évolution des scores</h2>
@@ -251,7 +256,7 @@ export default function ProfilPage() {
       </section>
 
       <section>
-        <h2 className="section-title">Heatmap de la cible</h2>
+        <h2 className="section-title">Où tombent ses fléchettes</h2>
         <div className="chips chips--scope">
           <button
             type="button"
@@ -269,7 +274,7 @@ export default function ProfilPage() {
           </button>
         </div>
         {heatDarts.length > 0 ? (
-          <DartHeatmap darts={heatDarts} />
+          <ImpactBoard darts={heatDarts} />
         ) : (
           <p className="empty">Aucune fléchette ce mois-ci.</p>
         )}

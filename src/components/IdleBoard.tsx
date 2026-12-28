@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Stage } from '@/lib/board3d/stage'
 import type { Mood } from '@/lib/calendar'
-import { playerColor } from '@/lib/playerColors'
+import { type DartSkin, stockSkin } from '@/lib/dartSkins'
 import { BOARD_MM, dartAt, type Impact } from '@/lib/realBoard'
 import { DARTS_PER_VOLLEY, dartLabel, sessionTotal } from '@/lib/scoring'
 import { thock } from '@/lib/sound'
@@ -28,16 +28,19 @@ function strayDart(): Impact | null {
  * Le décor de l'écran d'attente : le plateau 3D, où des fléchettes se plantent
  * toutes seules. `shot` change de plan. Sans 3D, il n'affiche rien et
  * l'écran d'attente garde son fond uni. Chaque unité de `throws` est un clic :
- * une fléchette lancée pour rire, qui ne compte nulle part.
+ * une fléchette lancée pour rire, qui ne compte nulle part. Les volées se
+ * succèdent avec les fléchettes des joueurs (`skins`).
  */
 export function IdleBoard({
   shot,
   throws,
   mood,
+  skins,
 }: {
   shot: number
   throws: number
   mood: Mood | null
+  skins: DartSkin[]
 }) {
   const sceneRef = useRef<HTMLDivElement>(null)
   const regionRef = useRef<HTMLDivElement>(null)
@@ -45,6 +48,10 @@ export function IdleBoard({
   const [state, setState] = useState<'charge' | 'antenne' | 'panne'>('charge')
   /** La volée pour rire en cours ; null quand le plateau joue tout seul. */
   const [fun, setFun] = useState<Impact[] | null>(null)
+  const skinsRef = useRef(skins)
+  useEffect(() => {
+    skinsRef.current = skins
+  })
   const throwRef = useRef<(() => void) | null>(null)
 
   useEffect(() => {
@@ -84,6 +91,10 @@ export function IdleBoard({
 
       let volley: Impact[] = []
       let turn = 0
+      const skin = () => {
+        const all = skinsRef.current
+        return all[turn % Math.max(1, all.length)] ?? stockSkin(turn)
+      }
       const add = () => {
         volley = [...volley, strayDart()].filter((dart) => dart !== null)
       }
@@ -98,19 +109,19 @@ export function IdleBoard({
           clearInterval(timer)
           timer = setInterval(auto, THROW_MS)
         }
-        stage?.show(volley, playerColor(turn))
+        stage?.show(volley, skin())
       }
       timer = setInterval(auto, THROW_MS)
       throwRef.current = () => {
         if (!playing || volley.length === DARTS_PER_VOLLEY) {
-          stage?.show([], playerColor(turn))
+          stage?.show([], skin())
           volley = []
           turn += 1
         }
         if (!playing) stage?.shot(CLOSE_SHOT)
         playing = true
         add()
-        stage?.show(volley, playerColor(turn))
+        stage?.show(volley, skin())
         setFun(volley)
         clearInterval(timer)
         timer = setInterval(auto, FUN_MS)

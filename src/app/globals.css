@@ -15,10 +15,10 @@
   /* Rouge des actions destructives : plus clair que --red pour rester lisible en texte. */
   --danger: #ff6b6e;
   /* Rampe séquentielle de la heatmap : du bleu studio au jaune broadcast. */
-  --heat-1: #24306a;
-  --heat-2: #3d4f8f;
-  --heat-3: #8a8a6e;
-  --heat-4: #d9b43a;
+  --heat-1: #2f3f94;
+  --heat-2: #6a54b8;
+  --heat-3: #b8568f;
+  --heat-4: #f0894a;
   --heat-5: #ffe27a;
   /* Échelle typographique : huit crans, du plus petit libellé au score géant.
      Les grands crans servent aux chiffres et titres en Big Shoulders. */
@@ -1047,6 +1047,42 @@ button.board__row {
   color: var(--red);
 }
 
+/* Le fantôme : une rangée de lumière pâle, qui n'est jamais à la cible. */
+.scoreboard__row--ghost {
+  background: rgba(207, 224, 255, 0.08);
+  border-left-color: rgba(207, 224, 255, 0.5);
+}
+
+.scoreboard__row--ghost .scoreboard__name,
+.scoreboard__row--ghost .scoreboard__score {
+  color: #cfe0ff;
+}
+
+.ghost-gap {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-1) 14px;
+  color: var(--text-dim);
+}
+
+.ghost-gap__value {
+  font-family: var(--font-display-stack);
+  font-weight: 800;
+  font-size: var(--fs-hero);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ghost-gap--devant .ghost-gap__value {
+  color: #4fdc92;
+}
+
+.ghost-gap--derriere .ghost-gap__value {
+  color: var(--danger);
+}
+
 .scorer__goal {
   margin-top: 6px;
   font-size: var(--fs-body);
@@ -1736,43 +1772,262 @@ button.board__row {
 
 /* ---------- Trophées ---------- */
 
-.badges {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--sp-0);
+.vitrine {
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.05), transparent 90px), linear-gradient(#0d1536, #0a1029);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
 }
 
-.badge {
-  background: var(--surface);
-  border-top: 3px solid var(--gold);
-  padding: 12px 8px 10px;
+.vitrine__shelf {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  padding: 0 var(--sp-2) var(--sp-4);
+}
+
+/* Un projecteur par trophée, posé sur son socle. */
+.trophy {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: var(--sp-5) var(--sp-1) 0;
+  background:
+    radial-gradient(ellipse 46% 30px at 50% 96px, rgba(255, 226, 122, 0.42), transparent),
+    conic-gradient(
+      from 180deg at 50% -46px,
+      transparent -17deg,
+      rgba(255, 236, 178, 0.2) 0deg,
+      transparent 17deg
+    )
+    0 0 / 100% 104px no-repeat;
+}
+
+.trophy__icon {
+  height: 78px;
+  display: grid;
+  place-items: end center;
+  font-size: 52px;
+  line-height: 1;
+  filter: drop-shadow(0 5px 6px rgba(0, 0, 0, 0.55));
+}
+
+.trophy__plinth {
+  flex: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--sp-0);
+  padding: var(--sp-3) var(--sp-2);
   text-align: center;
+  background: linear-gradient(var(--raised), var(--surface));
+  border-top: 3px solid var(--gold);
 }
 
-.badge--locked {
-  border-top-color: transparent;
-  opacity: 0.45;
-  filter: grayscale(1);
-}
-
-.badge__icon {
-  font-size: var(--fs-title);
-  line-height: 1;
-}
-
-.badge__name {
+.trophy__name,
+.reserve__name {
   font-family: var(--font-display-stack);
   font-weight: 700;
-  font-size: var(--fs-body);
+  font-size: var(--fs-lead);
+  line-height: 1.1;
 }
 
-.badge__desc {
+.trophy__desc,
+.reserve__desc {
   font-size: var(--fs-caption);
   color: var(--text-dim);
+}
+
+.trophy__prize {
+  margin-top: auto;
+  padding-top: var(--sp-1);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.vitrine__empty {
+  padding: var(--sp-6) var(--sp-4);
+  text-align: center;
+  color: var(--text-dim);
+}
+
+.vitrine__reserve {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--sp-3) var(--sp-4);
+  padding: var(--sp-4);
+  border-top: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.reserve {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.reserve > span:last-child {
+  display: flex;
+  flex-direction: column;
+}
+
+.reserve__icon {
+  font-size: var(--fs-title);
+  line-height: 1;
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+
+.reserve__name {
+  font-size: var(--fs-body);
+  color: var(--text-dim);
+}
+
+/* ---------- Atelier des fléchettes ---------- */
+
+.locker {
+  background: var(--surface);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+/* La fléchette sous les projecteurs, dans la lumière de sa couleur. */
+.locker__stage {
+  height: clamp(170px, 30vw, 240px);
+  background:
+    radial-gradient(
+      ellipse 60% 75% at 50% 50%,
+      color-mix(in srgb, var(--skin) 34%, transparent),
+      transparent
+    ),
+    #0a1029;
+  transition: background-color 240ms ease-out;
+}
+
+.locker__stage canvas {
+  display: block;
+}
+
+.locker__options {
+  display: grid;
+  gap: var(--sp-4) var(--sp-5);
+  padding: var(--sp-4);
+}
+
+.locker__label {
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-footnote);
+  color: var(--text-dim);
+}
+
+.locker__set {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.swatch {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  background-clip: content-box;
+  padding: 6px;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 2px transparent;
+  transition: box-shadow 160ms ease-out;
+}
+
+.swatch:hover {
+  box-shadow: inset 0 0 0 2px var(--line);
+}
+
+.swatch[aria-checked="true"] {
+  box-shadow: inset 0 0 0 3px var(--text);
+}
+
+.rare {
+  flex: 1 1 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-0);
+  min-height: 60px;
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-left: 5px solid var(--rare, var(--gold));
+  border-radius: var(--radius);
+  background: var(--raised);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms ease-out;
+}
+
+.rare--or {
+  --rare: #ffcf4a;
+}
+
+.rare--flammes {
+  --rare: #ff8a3d;
+}
+
+.rare--damier {
+  --rare: #f1f3fa;
+}
+
+.rare--spectre {
+  --rare: #a9dcff;
+}
+
+.rare--croissant {
+  --rare: #f2b45c;
+}
+
+.rare--galaxie {
+  --rare: #b98cff;
+}
+
+.rare:hover:not(:disabled) {
+  background: #2a3878;
+}
+
+.rare[aria-checked="true"] {
+  background: var(--gold);
+  color: #0b1230;
+}
+
+.rare--locked {
+  --rare: var(--line);
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.rare__name {
+  font-family: var(--font-display-stack);
+  font-weight: 700;
+  font-size: var(--fs-lead);
+  line-height: 1.1;
+}
+
+.rare__how {
+  font-size: var(--fs-caption);
+}
+
+.locker__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  padding: 0 var(--sp-4) var(--sp-4);
+}
+
+.locker .notice {
+  margin: 0 var(--sp-4) var(--sp-4);
 }
 
 /* ---------- Graphique d'évolution ---------- */
@@ -1986,6 +2241,96 @@ button.board__row {
   width: 24px;
   height: 8px;
   border-radius: 2px;
+}
+
+/* ---------- Carte des impacts en 3D ---------- */
+
+.impacts {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding-bottom: var(--sp-2);
+  overflow: hidden;
+}
+
+.impacts__views {
+  padding: var(--sp-3) var(--sp-3) 0;
+}
+
+.impacts__scene {
+  position: relative;
+  height: clamp(300px, 62vw, 480px);
+  background: radial-gradient(ellipse 70% 60% at 50% 55%, #22306c, transparent);
+  /* Au doigt, un appui nomme le segment et la page défile toujours. */
+  touch-action: pan-y;
+}
+
+.impacts__scene canvas {
+  display: block;
+}
+
+.impacts__tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  padding: 4px 10px;
+  background: var(--gold);
+  color: #0b1230;
+  font-family: var(--font-display-stack);
+  font-weight: 700;
+  font-size: var(--fs-body);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.impacts__loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+}
+
+.impacts__key {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--sp-1) var(--sp-4);
+  padding: var(--sp-2) var(--sp-3) 0;
+  font-size: var(--fs-caption);
+  color: var(--text-dim);
+}
+
+.impacts__dot::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: #6fd0ff;
+}
+
+.impacts__dot--strong::before {
+  background: var(--gold);
+}
+
+.impacts__dot--miss::before {
+  background: var(--danger);
+}
+
+.chart__caption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-4);
+  padding-top: var(--sp-2);
+  font-size: var(--fs-footnote);
+  color: var(--text-dim);
+}
+
+.impacts .chart__caption {
+  padding-inline: var(--sp-3);
 }
 
 /* ---------- Répartition des fléchettes ---------- */

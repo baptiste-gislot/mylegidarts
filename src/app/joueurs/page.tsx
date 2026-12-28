@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { useRef, useState } from 'react'
+import { LOCKER_ID } from '@/components/DartLocker'
 import { useDialog } from '@/components/Dialog'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { PLAYERS_LINKS, SectionNav } from '@/components/SectionNav'
@@ -258,6 +259,11 @@ export default function JoueursPage() {
           <Link href={`/profil/${managed.id}`} className="sheet__action">
             Voir le profil
           </Link>
+          {'dart' in managed && (
+            <Link href={`/profil/${managed.id}#${LOCKER_ID}`} className="sheet__action">
+              Choisir ses fléchettes
+            </Link>
+          )}
           <button
             type="button"
             className="sheet__action"
