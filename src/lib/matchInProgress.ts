@@ -2,7 +2,7 @@
 // chaque fléchette pour survivre à un rechargement, et l'écran d'attente la
 // consulte pour ne jamais recouvrir une partie entamée.
 
-export const IN_PROGRESS_KEY = 'mylegidarts-session-en-cours'
+export const IN_PROGRESS_KEY = 'mylegidarts-partie-en-cours'
 /** Au-delà, une partie abandonnée sans être enregistrée est considérée périmée. */
 export const IN_PROGRESS_MAX_AGE_MS = 6 * 60 * 60 * 1000
 

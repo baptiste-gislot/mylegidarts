@@ -2,11 +2,9 @@
 
 import type { Ref } from 'react'
 import type { DartSkin } from '@/lib/dartSkins'
-import { TURN_GAMES, type TurnGameId } from '@/lib/gameCatalog'
-import { CRICKET_ROUNDS, CRICKET_TARGETS, type CricketState } from '@/lib/games/cricket'
-import { SHANGHAI_ROUNDS, type ShanghaiState } from '@/lib/games/shanghai'
-import { DARTS_PER_VOLLEY, type Dart, dartLabel, dartValue } from '@/lib/scoring'
-import type { TurnReplay } from '@/lib/turnGames'
+import { CRICKET_TARGETS, type CricketState } from '@/lib/games/cricket'
+import type { MatchView } from '@/lib/match/inProgress'
+import { type Dart, dartLabel, dartValue } from '@/lib/scoring'
 import type { BoardHandle } from './Board3D'
 import { DartInput } from './DartInput'
 import { LastVolley } from './LastVolley'
@@ -14,14 +12,12 @@ import { RollingNumber } from './RollingNumber'
 import { SoundToggle } from './SoundToggle'
 
 interface TurnGameScorerProps {
-  game: TurnGameId
-  replay: TurnReplay<unknown>
+  view: MatchView
   names: string[]
   /** Les fléchettes de chacun, dans l'ordre de passage. */
   skins: DartSkin[]
   onThrow: (dart: Dart) => void
   onUndo: () => void
-  undoDisabled: boolean
   onAbandon: () => void
   board?: Ref<BoardHandle>
 }
@@ -29,47 +25,29 @@ interface TurnGameScorerProps {
 /** Marques du Cricket : une barre, une croix, une croix cerclée (fermé). */
 const MARK_GLYPHS = ['', '/', '✕', 'ⓧ']
 
-function roundLabel(game: TurnGameId, round: number, state: unknown): string {
-  if (game === 'shanghai') {
-    const last = Math.min(round, SHANGHAI_ROUNDS - 1)
-    const target = (state as ShanghaiState).targets[last]
-    return `Manche ${last + 1} sur ${SHANGHAI_ROUNDS} · on vise le ${target}`
-  }
-  if (game === 'cricket')
-    return `Volée ${Math.min(round + 1, CRICKET_ROUNDS)} sur ${CRICKET_ROUNDS}`
-  return `Tour ${round + 1}`
-}
-
 /** L'écran de jeu des parties au tour par tour : tableau à gauche, cible à droite. */
 export function TurnGameScorer({
-  game,
-  replay,
+  view,
   names,
   skins,
   onThrow,
   onUndo,
-  undoDisabled,
   onAbandon,
   board,
 }: TurnGameScorerProps) {
-  const entry = TURN_GAMES[game]
-  // Partie finie, la volée gagnante reste à l'écran le temps des célébrations.
-  const final = replay.finished ? replay.lastVolley : null
-  const current = replay.current ?? final?.player ?? 0
-  const volley = final?.darts ?? replay.volley
-  const view = entry.view(replay.state, current)
+  const { cricket, goal, lines, slots, thrower } = view
+  // Partie finie, la volée gagnante reste seule à l'écran le temps des célébrations.
+  const lastVolley = view.finished ? null : view.lastVolley
 
   return (
     <div className="scorer">
       <div className="scorer__status">
         <div>
-          <p className="scorer__volley">
-            {entry.label} · {roundLabel(game, replay.round, replay.state)}
+          <p className="scorer__volley">{view.roundLabel}</p>
+          <p className="scorer__thrower" key={thrower}>
+            {names[thrower]}
           </p>
-          <p className="scorer__thrower" key={current}>
-            {names[current]}
-          </p>
-          {game === 'clock' && <p className="scorer__goal">Vise le {view.primary}</p>}
+          {goal !== null && <p className="scorer__goal">{goal}</p>}
         </div>
         <div className="scorer__actions">
           <SoundToggle />
@@ -80,56 +58,48 @@ export function TurnGameScorer({
       </div>
 
       <div className="scorer__slots">
-        {Array.from({ length: DARTS_PER_VOLLEY }, (_, i) => {
-          const dart = volley[i]
-          return (
-            <div key={i} className={dart ? 'slot slot--filled' : 'slot'}>
-              <span className="slot__index">{i + 1}</span>
-              {dart && (
-                <>
-                  <span className="slot__label">{dartLabel(dart)}</span>
-                  <span className="slot__value">{dartValue(dart)}</span>
-                </>
-              )}
-            </div>
-          )
-        })}
+        {slots.map((dart, i) => (
+          <div key={i} className={dart ? 'slot slot--filled' : 'slot'}>
+            <span className="slot__index">{i + 1}</span>
+            {dart && (
+              <>
+                <span className="slot__label">{dartLabel(dart)}</span>
+                <span className="slot__value">{dartValue(dart)}</span>
+              </>
+            )}
+          </div>
+        ))}
       </div>
 
-      {!final && replay.lastVolley && names.length > 1 && (
-        <LastVolley
-          name={names[replay.lastVolley.player]}
-          darts={replay.lastVolley.darts}
-          showTotal={false}
-        />
+      {lastVolley && names.length > 1 && (
+        <LastVolley name={names[lastVolley.player]} darts={lastVolley.darts} showTotal={false} />
       )}
 
-      {game === 'cricket' ? (
-        <CricketGrid state={replay.state as CricketState} names={names} current={current} />
+      {cricket ? (
+        <CricketGrid state={cricket} names={names} current={thrower} />
       ) : (
         <ol className="scoreboard" aria-label="Scores">
           {names.map((name, i) => {
-            const line = entry.view(replay.state, i)
-            const out = game === 'killer' && line.primary === '✕'
+            const line = lines[i]
             return (
               <li
                 key={i}
                 className={[
                   'scoreboard__row',
-                  i === current ? 'scoreboard__row--active' : '',
-                  out ? 'scoreboard__row--out' : '',
+                  i === thrower ? 'scoreboard__row--active' : '',
+                  line.out ? 'scoreboard__row--out' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}
-                aria-current={i === current ? 'step' : undefined}
+                aria-current={i === thrower ? 'step' : undefined}
               >
                 <span className="scoreboard__who">
                   <span className="scoreboard__name">{name}</span>
                   <span className="scoreboard__detail">{line.secondary}</span>
                 </span>
                 {/* Les points défilent ; un numéro à viser ou des vies, non. */}
-                {game === 'shanghai' ? (
-                  <RollingNumber className="scoreboard__score" value={Number(line.primary)} />
+                {line.counter !== null ? (
+                  <RollingNumber className="scoreboard__score" value={line.counter} />
                 ) : (
                   <span className="scoreboard__score">{line.primary}</span>
                 )}
@@ -141,13 +111,13 @@ export function TurnGameScorer({
 
       <DartInput
         board={board}
-        volley={[0, 1, 2].map((i) => volley[i] ?? null)}
-        lastVolley={final ? null : replay.lastVolley}
-        thrower={current}
+        volley={slots}
+        lastVolley={lastVolley}
+        thrower={thrower}
         skins={skins}
         onThrow={onThrow}
         onUndo={onUndo}
-        undoDisabled={undoDisabled}
+        undoDisabled={!view.canUndo}
       />
     </div>
   )

@@ -3,7 +3,6 @@ import {
   DARTS_PER_PLAYER,
   DARTS_PER_TEAM,
   type FletanqueEvent,
-  migrateFletanqueJournal,
   otherSide,
   PLAYERS_PER_MATCH,
   replayFletanque,
@@ -90,25 +89,6 @@ describe('sessionFletanque', () => {
     expect(rows.map((r) => r.team)).toEqual([0, 0, 1, 1])
     expect(rows.reduce((sum, r) => sum + r.thrown, 0)).toBe(12)
     expect(rows.every((r) => r.menes.length === 1)).toBe(true)
-  })
-})
-
-describe('migrateFletanqueJournal', () => {
-  it('reprend l’équipe au point d’un ancien journal fléchette par fléchette', () => {
-    const legacy = [
-      { kind: 'lance', player: 0, holder: 0 },
-      { kind: 'lance', player: 2, holder: 1 },
-      { kind: 'mene', points: 2 },
-      { kind: 'lance', player: 2, holder: null },
-      { kind: 'mene', points: 0 },
-      { kind: 'lance', player: 2, holder: 1 },
-    ]
-    expect(migrateFletanqueJournal(legacy)).toEqual([mene(1, 2), mene(null, 0)])
-  })
-
-  it('laisse intact un journal déjà au nouveau format', () => {
-    const journal = [mene(0, 1), mene(null, 0)]
-    expect(migrateFletanqueJournal(journal)).toEqual(journal)
   })
 })
 
