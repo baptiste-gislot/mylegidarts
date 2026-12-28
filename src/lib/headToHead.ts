@@ -1,7 +1,7 @@
 // Le face-à-face entre deux joueurs, jeu par jeu. Même règle que la vue
-// duel_stats : seules comptent les parties jouées à eux deux ; au défi le plus
-// gros total gagne, ailleurs c'est le drapeau won (deux vainqueurs = nul).
+// duel_stats : seules comptent les parties jouées à eux deux.
 
+import { resultFor } from './matchOutcome'
 import type { GameMode, SessionStatRow } from './useLeague'
 
 export type DuelSession = Pick<SessionStatRow, 'player_id' | 'match_id' | 'total' | 'mode' | 'won'>
@@ -42,16 +42,10 @@ export function headToHead(
     const mine = sessions.find((s) => s.player_id === a)
     const theirs = sessions.find((s) => s.player_id === b)
     if (!mine || !theirs) continue
-    const outcome =
-      mine.mode === 'volees'
-        ? Math.sign(mine.total - theirs.total)
-        : mine.won && !theirs.won
-          ? 1
-          : theirs.won && !mine.won
-            ? -1
-            : 0
-    add(mine.mode, outcome as 1 | 0 | -1)
-    add('all', outcome as 1 | 0 | -1)
+    // Deux coéquipiers gagnent ou perdent ensemble : entre eux, c'est un nul.
+    const outcome = Math.sign(resultFor(mine, sessions) - resultFor(theirs, sessions)) as 1 | 0 | -1
+    add(mine.mode, outcome)
+    add('all', outcome)
   }
   return result
 }

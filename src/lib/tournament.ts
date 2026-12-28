@@ -5,6 +5,7 @@
 // qualifiés, tableau, champion) se rejoue depuis les parties rattachées à
 // chaque rencontre. Supprimer une partie remet simplement la rencontre en jeu.
 
+import { outcomeOf } from './matchOutcome'
 import type { GameMode } from './useLeague'
 
 export const TOURNAMENT_MODES = ['volees', '301', 'cricket', 'clock', 'killer', 'shanghai'] as const
@@ -156,11 +157,11 @@ function playedResult(
   const sb = latest(b)
   if (!sa || !sb) return null
   const scores = { a: sa.total, b: sb.total }
-  if (mode === 'volees') {
-    return { winner: sa.total > sb.total ? a : sb.total > sa.total ? b : null, scores }
-  }
-  const winner = sa.won && !sb.won ? a : sb.won && !sa.won ? b : null
-  return { winner, scores }
+  const { leaders, tie } = outcomeOf([
+    { ...sa, mode },
+    { ...sb, mode },
+  ])
+  return { winner: tie ? null : (leaders[0]?.player_id ?? null), scores }
 }
 
 function settle(
