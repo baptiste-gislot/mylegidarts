@@ -201,11 +201,13 @@ export function createStage(options: StageOptions): Stage {
   const lookAt = new THREE.Vector3()
 
   const kit = createDartKit()
-  // Des fléchettes témoins (unie, à motif, translucide) gardent les shaders
+  // Des fléchettes témoins (unie, peinte, irisée, brumeuse, translucide) gardent les shaders
   // compilés : pas d'à-coup au premier lancer.
   const witnesses = [
     kit.build(stockSkin(0)),
     kit.build({ ...stockSkin(0), rare: 'damier' }),
+    kit.build({ ...stockSkin(0), rare: 'hologramme' }),
+    kit.build({ ...stockSkin(0), rare: 'spectre' }),
     kit.build(stockSkin(0), true),
   ]
   for (const witness of witnesses) scene.add(witness.pivot)

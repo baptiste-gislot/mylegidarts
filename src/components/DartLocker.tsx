@@ -8,12 +8,14 @@ import {
   type DartSkin,
   FLIGHT_COLORS,
   RARES,
+  type RareModel,
   readSkin,
   SHAPES,
   skinColor,
   stockSkin,
 } from '@/lib/dartSkins'
 import { useLeagueContext } from '@/lib/LeagueProvider'
+import { useDartPhotos } from '@/lib/useDartPhotos'
 import type { PlayerRow } from '@/lib/useLeague'
 import { useToast } from './Toaster'
 
@@ -23,9 +25,17 @@ export const LOCKER_ID = 'flechettes'
 const same = (a: DartSkin, b: DartSkin) =>
   a.shape === b.shape && a.color === b.color && a.barrel === b.barrel && a.rare === b.rare
 
+const MODELS: readonly RareModel[] = RARES
+/** Les modèles rares, par étagère. */
+const SHELVES = [
+  { label: 'Prestige', models: MODELS.filter(({ wink }) => !wink) },
+  { label: 'Clins d’œil aux joueurs', models: MODELS.filter(({ wink }) => wink) },
+]
+
 /**
  * L'atelier des fléchettes d'un joueur : forme, couleur et fût au choix, et les
- * modèles rares que ses trophées ont débloqués.
+ * modèles rares. Un modèle à gagner s'essaie sous les projecteurs, sans pouvoir
+ * être enregistré ; un secret ne montre rien.
  */
 export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badge[] }) {
   const { setDart } = useLeagueContext()
@@ -38,6 +48,7 @@ export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badg
   const sectionRef = useRef<HTMLElement>(null)
   const studioRef = useRef<Studio | null>(null)
   const draftRef = useRef(draft)
+  const [seen, setSeen] = useState(false)
 
   useEffect(() => {
     const container = stageRef.current
@@ -58,6 +69,20 @@ export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badg
       studio?.dispose()
       studioRef.current = null
     }
+  }, [])
+
+  // Les photos attendent que l'atelier approche de l'écran.
+  useEffect(() => {
+    const section = sectionRef.current
+    if (!section) return
+    const watcher = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) setSeen(true)
+      },
+      { rootMargin: '300px' },
+    )
+    watcher.observe(section)
+    return () => watcher.disconnect()
   }, [])
 
   // La page se remplit après coup : le navigateur a déjà renoncé à l'ancre.
@@ -85,7 +110,15 @@ export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badg
     )
   }
 
-  const rare = RARES.find(({ id }) => id === draft.rare)
+  const badgeOf = (model: RareModel) => badges.find(({ id }) => id === model.badge)
+  // Un modèle déjà choisi reste au joueur, même si la partie qui l'a gagné est supprimée.
+  const isOpen = (model: RareModel) => !!badgeOf(model)?.earned || saved?.rare === model.id
+  const isHidden = (model: RareModel) => !isOpen(model) && !!badgeOf(model)?.secret
+  const shown = MODELS.filter((model) => !isHidden(model))
+  const photoOf = useDartPhotos(seen ? shown.map(({ id }) => id) : [])
+
+  const rare = MODELS.find(({ id }) => id === draft.rare)
+  const missing = rare && !isOpen(rare) ? badgeOf(rare) : undefined
   return (
     <section ref={sectionRef} id={LOCKER_ID}>
       <h2 className="section-title">Ses fléchettes</h2>
@@ -135,40 +168,62 @@ export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badg
               </button>
             ))}
           </Choice>
-          <Choice label="Modèles rares">
-            {RARES.map(({ id, label, badge: badgeId }) => {
-              const badge = badges.find((b) => b.id === badgeId)
-              // Un modèle déjà choisi reste au joueur, même si la partie qui l'a gagné est supprimée.
-              const open = badge?.earned || saved?.rare === id
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={draft.rare === id}
-                  className={`rare rare--${id}${open ? '' : ' rare--locked'}`}
-                  disabled={!open}
-                  onClick={() => pick({ rare: id })}
-                >
-                  <span className="rare__name">{open || !badge?.secret ? label : '???'}</span>
-                  <span className="rare__how">
-                    {open ? badge?.label : badge?.secret ? 'Trophée secret' : badge?.description}
-                  </span>
-                </button>
-              )
-            })}
-          </Choice>
+          {SHELVES.map(({ label, models }) => (
+            <Choice
+              key={label}
+              label={label}
+              count={`${models.filter(isOpen).length}/${models.length}`}
+              className="locker__set locker__set--rares"
+            >
+              {models.map((model) => {
+                const badge = badgeOf(model)
+                const open = isOpen(model)
+                const hidden = isHidden(model)
+                const photo = hidden ? undefined : photoOf(model.id)
+                return (
+                  <button
+                    key={model.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={draft.rare === model.id}
+                    className={`rare${open ? '' : ' rare--locked'}`}
+                    style={hidden ? undefined : ({ '--rare': model.color } as CSSProperties)}
+                    disabled={hidden}
+                    onClick={() => pick({ rare: model.id })}
+                  >
+                    <span className="rare__photo" aria-hidden="true">
+                      {/* biome-ignore lint/performance/noImgElement: photo prise sur place, en blob */}
+                      {photo && <img src={photo} alt="" />}
+                      {hidden && '?'}
+                    </span>
+                    <span className="rare__name">{hidden ? '???' : model.label}</span>
+                    {model.wink && !hidden && (
+                      <span className="rare__wink">Façon {model.wink}</span>
+                    )}
+                    <span className="rare__how">
+                      {open ? badge?.label : hidden ? 'Trophée secret' : badge?.description}
+                    </span>
+                  </button>
+                )
+              })}
+            </Choice>
+          ))}
         </div>
         {failure && (
           <p className="notice notice--error" role="alert">
             Les fléchettes n’ont pas été enregistrées : {failure}
           </p>
         )}
+        {missing && (
+          <p className="locker__missing">
+            À débloquer avec le trophée <strong>{missing.label}</strong> : {missing.description}
+          </p>
+        )}
         <div className="locker__actions">
           <button
             type="button"
             className="button-primary"
-            disabled={saving || (saved !== null && same(saved, draft))}
+            disabled={saving || !!missing || (saved !== null && same(saved, draft))}
             onClick={() => void save(draft)}
           >
             {saving ? 'Enregistrement…' : 'Enregistrer ses fléchettes'}
@@ -189,11 +244,24 @@ export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badg
   )
 }
 
-function Choice({ label, children }: { label: string; children: React.ReactNode }) {
+function Choice({
+  label,
+  count,
+  className = 'locker__set',
+  children,
+}: {
+  label: string
+  count?: string
+  className?: string
+  children: React.ReactNode
+}) {
   return (
     <div className="locker__choice">
-      <p className="locker__label">{label}</p>
-      <div className="locker__set" role="radiogroup" aria-label={label}>
+      <p className="locker__label">
+        {label}
+        {count && <span className="locker__count">{count}</span>}
+      </p>
+      <div className={className} role="radiogroup" aria-label={label}>
         {children}
       </div>
     </div>

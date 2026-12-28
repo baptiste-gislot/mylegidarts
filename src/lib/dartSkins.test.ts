@@ -34,3 +34,9 @@ it('chaque modèle rare se gagne avec un trophée qui existe', () => {
   const badges = computeBadges([], []).map((badge) => badge.id)
   for (const rare of RARES) expect(badges).toContain(rare.badge)
 })
+
+it('un trophée ne débloque qu’un modèle, et un modèle n’a qu’un nom', () => {
+  for (const key of ['id', 'label', 'badge'] as const) {
+    expect(new Set(RARES.map((rare) => rare[key])).size).toBe(RARES.length)
+  }
+})

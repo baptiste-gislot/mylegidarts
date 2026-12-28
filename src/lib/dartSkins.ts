@@ -32,29 +32,80 @@ export const FLIGHT_COLORS = [
   { value: '#f1f3fa', label: 'Blanc' },
 ] as const
 
-/** Les modèles rares : chacun se gagne avec un trophée (voir badges.ts). */
+/**
+ * Les modèles rares : chacun se gagne avec un trophée (voir badges.ts). Leur
+ * matière et leurs motifs sont peints dans board3d/rareLooks.ts.
+ */
 export const RARES = [
-  { id: 'or', label: 'Or massif', badge: '180', color: '#ffcf4a', barrel: 'laiton' },
-  { id: 'flammes', label: 'Flammes', badge: 'big', color: '#ff8a3d', barrel: 'noir' },
-  { id: 'damier', label: 'Damier', badge: 'marathon', color: '#f1f3fa', barrel: 'noir' },
-  { id: 'spectre', label: 'Spectre', badge: 'secret-404', color: '#a9dcff', barrel: 'tungstene' },
+  { id: 'or', label: 'Or massif', badge: '180', color: '#ffcf4a' },
+  { id: 'flammes', label: 'Flammes', badge: 'big', color: '#ff8a3d' },
+  { id: 'damier', label: 'Damier', badge: 'marathon', color: '#f1f3fa' },
+  { id: 'carbone', label: 'Carbone', badge: 'cruise', color: '#ff6b61' },
+  { id: 'trefle', label: 'Trèfle', badge: 'wins-in-a-row', color: '#4fd98a' },
+  { id: 'glacier', label: 'Glacier', badge: 'total-300', color: '#a6e6ff' },
+  { id: 'dragon', label: 'Dragon', badge: 'shanghai-win', color: '#54dcae' },
+  { id: 'comete', label: 'Comète', badge: 'volley-140', color: '#8fb4ff' },
+  { id: 'fauve', label: 'Fauve', badge: 'wins-50', color: '#f2ac45' },
+  { id: 'hologramme', label: 'Hologramme', badge: 'all-triples', color: '#e3c8ff' },
+  { id: 'couronne', label: 'Couronne', badge: 'untouchable', color: '#d59bff' },
+  { id: 'champion', label: 'Champion', badge: 'tournament-win', color: '#ffd76a' },
+  { id: 'spectre', label: 'Spectre', badge: 'secret-404', color: '#a9dcff' },
+  { id: 'croissant', label: 'Viennoiserie', badge: 'secret-breakfast', color: '#f2b45c' },
+  { id: 'galaxie', label: 'Galaxie', badge: 'secret-42', color: '#b98cff' },
+  { id: 'miroir', label: 'Miroir', badge: 'secret-mirror', color: '#dfe7f5' },
+  // Un clin d'œil par joueur, tiré des personnalités de powers.ts : passions et manies seulement.
+  { id: 'manuscrit', label: 'Manuscrit', badge: 'crescendo', color: '#ecd6a4', wink: 'Adrien L' },
+  { id: 'question', label: 'Grande question', badge: 'big-table', color: '#48dcd2', wink: 'Aloïs' },
+  { id: 'reclamation', label: 'Réclamation', badge: 'revenge', color: '#8fb0ff', wink: 'Baptiste' },
+  { id: 'trex', label: 'T-Rex', badge: 'bull-5', color: '#9ad84a', wink: 'Claire' },
+  { id: 'colosse', label: 'Colosse', badge: 'landslide', color: '#c3c9d4', wink: 'Greg' },
+  { id: 'couture', label: 'Haute couture', badge: 'good-loser', color: '#f3b8a4', wink: 'Léa' },
+  { id: 'vibreur', label: 'Vibreur', badge: 'photo-finish', color: '#ff6f66', wink: 'Mathieu' },
+  { id: 'babyfoot', label: 'Baby-foot', badge: 'wire-to-wire', color: '#5bd88c', wink: 'Olivier' },
+  { id: 'touchdown', label: 'Touchdown', badge: 'comeback', color: '#e59a63', wink: 'Privel' },
+  { id: 'aspiration', label: 'Aspiration', badge: 'hold-up', color: '#ff8079', wink: 'Romain' },
+  { id: 'ticket', label: 'Ticket', badge: 'tournament-in', color: '#f4dc9a', wink: 'Thomas' },
   {
-    id: 'croissant',
-    label: 'Viennoiserie',
-    badge: 'secret-breakfast',
-    color: '#f2b45c',
-    barrel: 'cuivre',
+    id: 'tentacules',
+    label: 'Tentacules',
+    badge: 'secret-tentacles',
+    color: '#c78bff',
+    wink: 'Adrien W',
   },
-  { id: 'galaxie', label: 'Galaxie', badge: 'secret-42', color: '#b98cff', barrel: 'noir' },
+  {
+    id: 'costume',
+    label: 'Costume',
+    badge: 'secret-under-control',
+    color: '#9db8ff',
+    wink: 'César',
+  },
+  { id: 'injuste', label: 'Pas juste !', badge: 'secret-unfair', color: '#ff6a55', wink: 'Martin' },
+  {
+    id: 'dossard',
+    label: 'Semi-marathon',
+    badge: 'secret-km-21',
+    color: '#ff9a55',
+    wink: 'Mélissa',
+  },
 ] as const satisfies {
   id: string
   label: string
   badge: string
   /** Sa couleur dans les titres et les lumières. */
   color: string
-  barrel: Barrel
+  /** Le joueur dont il s'inspire ; n'importe qui peut le gagner. */
+  wink?: string
 }[]
 export type Rare = (typeof RARES)[number]['id']
+
+/** Un modèle rare, vu sans distinguer ceux d'un joueur. */
+export interface RareModel {
+  id: Rare
+  label: string
+  badge: string
+  color: string
+  wink?: string
+}
 
 /** Les fléchettes d'un joueur. Un modèle rare garde la forme choisie et impose le reste. */
 export interface DartSkin {

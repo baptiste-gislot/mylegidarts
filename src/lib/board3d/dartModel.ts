@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { BARRELS, type DartSkin, RARES, SHAPES, type Shape, skinColor } from '@/lib/dartSkins'
-import { flightTexture } from './flightArt'
+import { BARRELS, type DartSkin, type Rare, SHAPES, type Shape, skinColor } from '@/lib/dartSkins'
+import { flightMaps, gripTexture } from './flightArt'
+import { type Grip, RARE_LOOKS } from './rareLooks'
 
 /** Enfoncement de la pointe dans le sisal. */
 const DEPTH = 0.08
@@ -14,6 +15,8 @@ export interface DartModel {
 export interface DartKit {
   /** `spectral` : une fléchette de fantôme, translucide et sans ombre. */
   build: (skin: DartSkin, spectral?: boolean) => DartModel
+  /** Oublie les ailettes peintes des autres modèles, quand on les passe en revue. */
+  keepOnly: (rare: Rare | null) => void
   dispose: () => void
 }
 
@@ -39,6 +42,34 @@ function barrelProfile(): [number, number][] {
   profile.push([0.032, 0.8], [0.02, 0.84])
   return profile
 }
+
+/** Le fût galbé des modèles rares, dont la gravure est peinte. */
+const PREMIUM_BARREL: [number, number][] = [
+  [0.012, 0.3],
+  [0.025, 0.322],
+  [0.033, 0.36],
+  [0.036, 0.42],
+  [0.037, 0.52],
+  [0.036, 0.62],
+  [0.032, 0.7],
+  [0.034, 0.77],
+  [0.032, 0.81],
+  [0.02, 0.84],
+]
+
+/** La gravure suit la longueur du fût, pas l'écart entre deux points du profil. */
+function unrolled(geometry: THREE.BufferGeometry) {
+  const { position, uv } = geometry.attributes
+  for (let i = 0; i < uv.count; i++) uv.setY(i, (position.getZ(i) - 0.3) / 0.54)
+  return geometry
+}
+
+/** Les bagues d'un modèle rare : deux sur le fût, une au pied des ailettes. */
+const RINGS = [
+  { at: 0.375, radius: 0.0345 },
+  { at: 0.735, radius: 0.033 },
+  { at: 1.065, radius: 0.018 },
+]
 
 /** Le contour d'une ailette : distance à l'axe, puis position le long de la fléchette. */
 const OUTLINES: Record<Shape, (shape: THREE.Shape) => void> = {
@@ -68,24 +99,72 @@ const OUTLINES: Record<Shape, (shape: THREE.Shape) => void> = {
   },
 }
 
-function flightGeometry(outline: Shape) {
+function outlineOf(id: Shape) {
   const shape = new THREE.Shape()
-  OUTLINES[outline](shape)
-  shape.closePath()
-  const quarter = new THREE.ShapeGeometry(shape, 8)
-  // Le motif couvre l'ailette : de l'axe au bord, et de l'avant à l'arrière.
-  const { position, uv } = quarter.attributes
-  for (let i = 0; i < position.count; i++) {
-    uv.setXY(i, position.getX(i) / 0.21, (position.getY(i) - 1.08) / 0.5)
-  }
-  quarter.rotateX(Math.PI / 2)
-  const quarters = [0, 1, 2, 3].map((i) => quarter.clone().rotateZ((i * Math.PI) / 2))
-  const merged = mergeGeometries(quarters)
-  for (const part of [quarter, ...quarters]) part.dispose()
+  OUTLINES[id](shape)
+  return shape
+}
+
+/** Les quatre ailettes en croix, à partir d'une seule. */
+function crossed(quarter: THREE.BufferGeometry[]) {
+  const parts = quarter.flatMap((part) =>
+    [0, 1, 2, 3].map((i) => part.clone().rotateZ((i * Math.PI) / 2)),
+  )
+  const merged = mergeGeometries(parts)
+  for (const part of [...quarter, ...parts]) part.dispose()
   return merged
 }
 
-/** Une matière de lumière pâle : les fléchettes d'un fantôme, et le modèle Spectre. */
+function flightGeometry(id: Shape) {
+  const shape = outlineOf(id)
+  shape.closePath()
+  const front = new THREE.ShapeGeometry(shape, 8)
+  // Le motif couvre l'ailette : de l'axe au bord, et de l'avant à l'arrière.
+  // Une ailette fine le resserre plutôt que de le couper.
+  const reach = id === 'fine' ? 0.135 : 0.21
+  const { position, uv } = front.attributes
+  for (let i = 0; i < position.count; i++) {
+    uv.setXY(i, Math.min(position.getX(i) / reach, 0.99) / 2, (position.getY(i) - 1.08) / 0.5)
+  }
+  // Chaque face a son dessin, à droite sur la texture pour le verso : les textes
+  // ne se lisent jamais à l'envers.
+  const back = front.clone()
+  for (let i = 0; i < back.attributes.uv.count; i++) {
+    back.attributes.uv.setX(i, back.attributes.uv.getX(i) + 0.5)
+    back.attributes.normal.setXYZ(i, 0, 0, -1)
+  }
+  const index = back.getIndex()
+  if (index) {
+    for (let i = 0; i < index.count; i += 3) {
+      const second = index.getX(i + 1)
+      index.setX(i + 1, index.getX(i + 2))
+      index.setX(i + 2, second)
+    }
+  }
+  return crossed([front.rotateX(Math.PI / 2), back.rotateX(Math.PI / 2)])
+}
+
+/** Les bagues et le liseré qui ourle les ailettes. */
+function trimGeometry(id: Shape) {
+  const contour = outlineOf(id)
+    .getPoints(8)
+    .map((point) => new THREE.Vector3(point.x, 0, point.y))
+  const hem = new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(contour, false, 'catmullrom', 0.05),
+    40,
+    0.0034,
+    5,
+  )
+  const rings = RINGS.map(({ at, radius }) =>
+    new THREE.TorusGeometry(radius, 0.006, 8, 24).translate(0, 0, at),
+  )
+  const hems = crossed([hem])
+  const merged = mergeGeometries([hems, ...rings])
+  for (const part of [hems, ...rings]) part.dispose()
+  return merged
+}
+
+/** Une matière de lumière pâle : les fléchettes d'un fantôme. */
 const mist = (color: string, opacity: number) =>
   new THREE.MeshStandardMaterial({
     color,
@@ -95,33 +174,52 @@ const mist = (color: string, opacity: number) =>
     transparent: true,
     opacity,
     depthWrite: false,
-    side: THREE.DoubleSide,
   })
 
-function flightMaterial({ color, rare }: DartSkin) {
-  if (rare === 'spectre') return mist('#a9dcff', 0.6)
-  if (rare === 'or') {
-    return new THREE.MeshStandardMaterial({
-      color: '#ffc531',
-      metalness: 0.75,
-      roughness: 0.24,
-      envMapIntensity: 2.6,
-      emissive: '#ff9d00',
-      emissiveIntensity: 0.16,
-      side: THREE.DoubleSide,
-    })
-  }
-  const map = rare && flightTexture(rare)
-  return new THREE.MeshStandardMaterial({
-    color: map ? '#ffffff' : color,
+function rareFlight(rare: Rare): THREE.MeshStandardMaterial {
+  const { varnish, iridescent, gleaming, misty } = RARE_LOOKS[rare]
+  const { map, surface, relief } = flightMaps(rare)
+  return new THREE.MeshPhysicalMaterial({
     map,
-    roughness: 0.4,
-    side: THREE.DoubleSide,
-    emissive: map ? '#ffffff' : color,
+    roughnessMap: surface,
+    metalnessMap: surface,
+    roughness: 1,
+    metalness: 1,
+    bumpMap: relief,
+    bumpScale: 1.6,
+    // Le vernis ajoute un second reflet, net, par-dessus la peinture.
+    clearcoat: varnish,
+    clearcoatRoughness: 0.12,
+    envMapIntensity: gleaming ? 3.2 : 1.5,
+    emissive: '#ffffff',
     emissiveMap: map,
-    emissiveIntensity: map ? 0.2 : 0.12,
+    emissiveIntensity: misty ? 0.55 : gleaming ? 0.3 : 0.16,
+    ...(iridescent && {
+      iridescence: 1,
+      iridescenceIOR: 1.9,
+      iridescenceThicknessRange: [260, 620],
+    }),
+    ...(misty && { transparent: true, depthWrite: false }),
   })
 }
+
+const plainFlight = (color: string) =>
+  new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.4,
+    emissive: color,
+    emissiveIntensity: 0.12,
+  })
+
+const metal = (color: string, roughness: number, bumpMap: THREE.Texture | null = null) =>
+  new THREE.MeshStandardMaterial({
+    color,
+    metalness: 1,
+    roughness,
+    envMapIntensity: 2.6,
+    bumpMap,
+    bumpScale: 2.4,
+  })
 
 /** Géométries et métaux partagés par toutes les fléchettes. */
 export function createDartKit(): DartKit {
@@ -141,6 +239,7 @@ export function createDartKit(): DartKit {
     10,
   )
   const barrel = turned(barrelProfile(), 20)
+  const premiumBarrel = unrolled(turned(PREMIUM_BARREL, 28))
   const shaft = turned(
     [
       [0.018, 0.83],
@@ -151,10 +250,13 @@ export function createDartKit(): DartKit {
     ],
     12,
   )
-  const flights = Object.fromEntries(SHAPES.map(({ id }) => [id, flightGeometry(id)])) as Record<
-    Shape,
-    THREE.BufferGeometry
-  >
+  const perShape = (make: (id: Shape) => THREE.BufferGeometry) =>
+    Object.fromEntries(SHAPES.map(({ id }) => [id, make(id)])) as Record<
+      Shape,
+      THREE.BufferGeometry
+    >
+  const flights = perShape(flightGeometry)
+  const trims = perShape(trimGeometry)
 
   /** Une matière par modèle, partagée par toutes ses fléchettes. */
   const materials = new Map<string, THREE.MeshStandardMaterial>()
@@ -165,20 +267,42 @@ export function createDartKit(): DartKit {
     materials.set(key, made)
     return made
   }
-  const flightOf = (skin: DartSkin) =>
-    once(`ailettes:${skin.rare ?? skin.color}`, () => flightMaterial(skin))
-  const barrelOf = (skin: DartSkin) => {
-    const id = RARES.find((rare) => rare.id === skin.rare)?.barrel ?? skin.barrel
-    return once(
-      `fût:${id}`,
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: BARRELS.find((barrel) => barrel.id === id)?.color,
-          metalness: 1,
-          roughness: 0.34,
-          envMapIntensity: 2.6,
-        }),
-    )
+  const grips = new Map<Grip, THREE.CanvasTexture>()
+  const gripOf = (grip: Grip) => {
+    const known = grips.get(grip)
+    if (known) return known
+    const made = gripTexture(grip)
+    grips.set(grip, made)
+    return made
+  }
+
+  type Part = readonly [THREE.BufferGeometry, THREE.Material]
+  const stockParts = ({ shape, color, barrel: id }: DartSkin): Part[] => [
+    [point, steel],
+    [
+      barrel,
+      once(`fût:${id}`, () =>
+        metal(BARRELS.find((known) => known.id === id)?.color ?? BARRELS[0].color, 0.34),
+      ),
+    ],
+    [shaft, shaftMaterial],
+    [flights[shape], once(`ailettes:${color}`, () => plainFlight(color))],
+  ]
+  const rareParts = (shape: Shape, rare: Rare): Part[] => {
+    const look = RARE_LOOKS[rare]
+    return [
+      [point, steel],
+      [premiumBarrel, once(`fût:${rare}`, () => metal(look.barrel, 0.28, gripOf(look.grip)))],
+      [
+        shaft,
+        once(
+          `corps:${rare}`,
+          () => new THREE.MeshStandardMaterial({ color: look.shaft, roughness: 0.32 }),
+        ),
+      ],
+      [trims[shape], once(`liseré:${rare}`, () => metal(look.trim, 0.22))],
+      [flights[shape], once(`ailettes:${rare}`, () => rareFlight(rare))],
+    ]
   }
 
   return {
@@ -191,12 +315,8 @@ export function createDartKit(): DartKit {
       const veil = spectral
         ? once(`voile:${skinColor(skin)}`, () => mist(skinColor(skin), 0.5))
         : null
-      for (const [geometry, material] of [
-        [point, steel],
-        [barrel, barrelOf(skin)],
-        [shaft, shaftMaterial],
-        [flights[skin.shape], flightOf(skin)],
-      ] as const) {
+      const parts = skin.rare && !veil ? rareParts(skin.shape, skin.rare) : stockParts(skin)
+      for (const [geometry, material] of parts) {
         const mesh = new THREE.Mesh(geometry, veil ?? material)
         mesh.castShadow = !spectral
         body.add(mesh)
@@ -204,13 +324,27 @@ export function createDartKit(): DartKit {
       pivot.add(body)
       return { pivot }
     },
-    dispose: () => {
-      for (const item of [point, barrel, shaft, steel, shaftMaterial]) item.dispose()
-      for (const flight of Object.values(flights)) flight.dispose()
-      for (const material of materials.values()) {
-        material.map?.dispose()
-        material.dispose()
+    keepOnly: (rare) => {
+      for (const [key, material] of materials) {
+        if (!(material instanceof THREE.MeshPhysicalMaterial) || key === `ailettes:${rare}`)
+          continue
+        strip(material)
+        materials.delete(key)
       }
     },
+    dispose: () => {
+      for (const item of [point, barrel, premiumBarrel, shaft, steel, shaftMaterial]) item.dispose()
+      for (const shapes of [flights, trims]) {
+        for (const geometry of Object.values(shapes)) geometry.dispose()
+      }
+      for (const material of materials.values()) strip(material)
+      for (const grip of grips.values()) grip.dispose()
+    },
   }
+}
+
+/** Libère une matière et ses textures. */
+function strip(material: THREE.MeshStandardMaterial) {
+  for (const texture of [material.map, material.roughnessMap, material.bumpMap]) texture?.dispose()
+  material.dispose()
 }

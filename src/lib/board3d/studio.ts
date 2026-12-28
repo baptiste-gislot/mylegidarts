@@ -95,6 +95,7 @@ export function createStudio(container: HTMLElement, onLost: () => void): Studio
       axle.add(model.pivot)
       axle.rotation.z = turn
       renderer.render(scene, camera)
+      kit.keepOnly(skin.rare)
     },
     dispose: () => {
       disposed = true

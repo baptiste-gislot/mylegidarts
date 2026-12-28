@@ -1,108 +1,94 @@
 import * as THREE from 'three'
 import type { Rare } from '@/lib/dartSkins'
+import { paintFlight } from './easel'
+import type { Grip } from './rareLooks'
+import { RARE_ART } from './rareLooks'
 import { paint } from './units'
 
-const SIZE = 256
+export interface FlightMaps {
+  map: THREE.CanvasTexture
+  surface: THREE.CanvasTexture
+  relief: THREE.CanvasTexture
+}
 
-/**
- * Les motifs peints des modèles rares. L'axe de la fléchette est à gauche,
- * l'avant en bas : le motif se répète sur les quatre ailettes.
- */
-const ART: Partial<Record<Rare, (ctx: CanvasRenderingContext2D) => void>> = {
-  damier: (ctx) => {
-    const cell = SIZE / 8
-    ctx.fillStyle = '#f4f6ff'
-    ctx.fillRect(0, 0, SIZE, SIZE)
-    ctx.fillStyle = '#12151f'
-    for (let x = 0; x < 8; x++) {
-      for (let y = x % 2; y < 8; y += 2) ctx.fillRect(x * cell, y * cell, cell, cell)
-    }
+function texture(canvas: HTMLCanvasElement, colorSpace: THREE.ColorSpace = THREE.NoColorSpace) {
+  const made = new THREE.CanvasTexture(canvas)
+  made.colorSpace = colorSpace
+  made.anisotropy = 4
+  return made
+}
+
+/** Les trois textures d'un modèle rare : ses couleurs, sa matière et son relief. */
+export function flightMaps(rare: Rare): FlightMaps {
+  const font = getComputedStyle(document.body).getPropertyValue('--font-display').trim()
+  const layers = paintFlight(RARE_ART[rare], font || 'sans-serif')
+  return {
+    map: texture(layers.color, THREE.SRGBColorSpace),
+    surface: texture(layers.surface),
+    relief: texture(layers.relief),
+  }
+}
+
+const GRIP = 256
+
+/** Le fût déroulé : son tour en largeur, sa longueur en hauteur. */
+const GRIPS: Record<Grip, (ctx: CanvasRenderingContext2D) => void> = {
+  anneaux: (ctx) => {
+    for (let y = 40; y < 216; y += 14) ctx.fillRect(0, y, GRIP, 6)
   },
-  flammes: (ctx) => {
-    ctx.fillStyle = '#1a0d10'
-    ctx.fillRect(0, 0, SIZE, SIZE)
-    // Trois rideaux de flammes, du rouge à l'arrière au jaune près de l'avant.
-    for (const [color, reach] of [
-      ['#e5281f', 0.94],
-      ['#ff8a1f', 0.68],
-      ['#ffe066', 0.4],
-    ] as const) {
-      ctx.fillStyle = color
-      ctx.beginPath()
-      ctx.moveTo(0, SIZE)
-      const tongues = 4
-      for (let i = 0; i < tongues; i++) {
-        const x = (i / tongues) * SIZE
-        const width = SIZE / tongues
-        const tip = SIZE * (1 - reach * (i % 2 === 0 ? 1 : 0.76))
-        ctx.quadraticCurveTo(x + width * 0.1, tip + SIZE * 0.3, x + width * 0.6, tip)
-        ctx.quadraticCurveTo(
-          x + width * 0.62,
-          tip + SIZE * 0.24,
-          x + width,
-          SIZE * (1 - reach * 0.42),
-        )
+  molete: (ctx) => {
+    ctx.beginPath()
+    for (let x = -GRIP; x < GRIP * 2; x += 32) {
+      ctx.moveTo(x, 40)
+      ctx.lineTo(x + 192, 216)
+      ctx.moveTo(x + 192, 40)
+      ctx.lineTo(x, 216)
+    }
+    ctx.lineWidth = 7
+    ctx.stroke()
+  },
+  spirale: (ctx) => {
+    ctx.beginPath()
+    for (let x = -GRIP; x < GRIP * 2; x += 64) {
+      ctx.moveTo(x, 36)
+      ctx.lineTo(x + GRIP, 220)
+    }
+    ctx.lineWidth = 15
+    ctx.stroke()
+  },
+  ecailles: (ctx) => {
+    ctx.lineWidth = 6
+    for (let row = 0; row < 9; row++) {
+      for (let x = (row % 2) * 16; x <= GRIP; x += 32) {
+        ctx.beginPath()
+        ctx.arc(x, 44 + row * 20, 18, 0, Math.PI)
+        ctx.stroke()
       }
-      ctx.lineTo(SIZE, SIZE)
-      ctx.fill()
     }
   },
-  croissant: (ctx) => {
-    const crust = ctx.createLinearGradient(0, 0, 0, SIZE)
-    crust.addColorStop(0, '#8f4410')
-    crust.addColorStop(0.5, '#d98a2b')
-    crust.addColorStop(1, '#9c5014')
-    ctx.fillStyle = crust
-    ctx.fillRect(0, 0, SIZE, SIZE)
-    // Les tours de la pâte.
-    for (let i = -1; i < 7; i++) {
-      const y = i * 44
-      ctx.strokeStyle = '#5e2a08'
-      ctx.lineWidth = 7
-      ctx.beginPath()
-      ctx.moveTo(0, y)
-      ctx.quadraticCurveTo(SIZE * 0.55, y + 14, SIZE, y + 70)
-      ctx.stroke()
-      ctx.strokeStyle = 'rgba(255, 206, 120, 0.7)'
-      ctx.lineWidth = 5
-      ctx.beginPath()
-      ctx.moveTo(0, y + 13)
-      ctx.quadraticCurveTo(SIZE * 0.55, y + 27, SIZE, y + 83)
-      ctx.stroke()
+  fibre: (ctx) => {
+    for (let i = 0; i < 16; i++) {
+      for (let j = 2; j < 14; j++) {
+        if ((i + j) % 4 < 2) ctx.fillRect(i * 16, j * 16, 16, 16)
+      }
     }
   },
-  galaxie: (ctx) => {
-    ctx.fillStyle = '#1b1147'
-    ctx.fillRect(0, 0, SIZE, SIZE)
-    for (const [x, y, r, color] of [
-      [0.7, 0.3, 0.6, 'rgba(232, 92, 214, 0.75)'],
-      [0.25, 0.65, 0.55, 'rgba(64, 176, 255, 0.7)'],
-      [0.85, 0.85, 0.4, 'rgba(140, 104, 255, 0.8)'],
-    ] as const) {
-      const cloud = ctx.createRadialGradient(x * SIZE, y * SIZE, 0, x * SIZE, y * SIZE, r * SIZE)
-      cloud.addColorStop(0, color)
-      cloud.addColorStop(1, 'rgba(27, 17, 71, 0)')
-      ctx.fillStyle = cloud
-      ctx.fillRect(0, 0, SIZE, SIZE)
-    }
-    ctx.fillStyle = '#ffffff'
-    // Un semis d'étoiles toujours identique, par angle d'or.
-    for (let i = 1; i < 70; i++) {
-      ctx.globalAlpha = 0.45 + ((i * 7) % 10) / 18
-      ctx.beginPath()
-      ctx.arc(((i * 0.618) % 1) * SIZE, ((i * 0.381 * 1.7) % 1) * SIZE, i % 9 === 0 ? 4 : 1.7, 0, 7)
-      ctx.fill()
-    }
-    ctx.globalAlpha = 1
+  lisse: (ctx) => {
+    for (const y of [56, 68, 188, 200]) ctx.fillRect(0, y, GRIP, 5)
   },
 }
 
-/** Le motif d'un modèle rare, ou null s'il n'est fait que de matière. */
-export function flightTexture(rare: Rare): THREE.CanvasTexture | null {
-  const art = ART[rare]
-  if (!art) return null
-  const texture = new THREE.CanvasTexture(paint(SIZE, SIZE, art))
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
-  return texture
+/** La gravure d'un fût, en relief : clair au ras du métal, sombre au fond. */
+export function gripTexture(grip: Grip): THREE.CanvasTexture {
+  const made = texture(
+    paint(GRIP, GRIP, (ctx) => {
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(0, 0, GRIP, GRIP)
+      ctx.fillStyle = '#3a3a3a'
+      ctx.strokeStyle = '#3a3a3a'
+      GRIPS[grip](ctx)
+    }),
+  )
+  made.wrapS = THREE.RepeatWrapping
+  return made
 }
