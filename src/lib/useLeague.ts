@@ -5,6 +5,7 @@ import { countGames, fetchAll, unwrap } from './fetchAll'
 import type { SessionFletanque } from './fletanque'
 import type { TurnGameId } from './gameCatalog'
 import type { SessionPowers } from './powers'
+import type { Gear } from './rewards'
 import type { Dart } from './scoring'
 import { removeSignatureFile, uploadSignature } from './signatures'
 import { supabase } from './supabaseClient'
@@ -38,6 +39,12 @@ export interface PlayerRow {
   birthday?: string | null
   /** Ses fléchettes (voir dartSkins.ts). Absent tant que la migration v14 n'est pas passée. */
   dart?: unknown
+  /** Sa panoplie (voir rewards.ts). Absente, comme les deux suivantes, sans la migration v16. */
+  gear?: unknown
+  /** Les récompenses déjà remises. */
+  rewards?: unknown
+  /** Le jour où il a réuni toute la collection. */
+  legend_at?: string | null
   created_at: string
 }
 
@@ -103,6 +110,14 @@ export function monthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`
 }
 
+/** Ce qu'une partie remet à un joueur : toutes ses récompenses, les anciennes comprises. */
+export interface Award {
+  playerId: string
+  rewards: string[]
+  /** Vrai quand il vient de réunir toute la collection. */
+  legend: boolean
+}
+
 export interface LeagueData {
   players: PlayerRow[]
   stats: PlayerMonthStats[]
@@ -120,6 +135,10 @@ export interface LeagueData {
   setBirthday: (playerId: string, birthday: string | null) => Promise<string | null>
   /** Enregistre les fléchettes d'un joueur ; null lui rend celles de série. */
   setDart: (playerId: string, dart: DartSkin | null) => Promise<string | null>
+  /** Enregistre ce que porte un joueur. */
+  setGear: (playerId: string, gear: Gear) => Promise<string | null>
+  /** Note les récompenses remises à chacun, et l'entrée au mur des légendes. */
+  award: (awards: Award[]) => Promise<string | null>
   addPunchline: (punchline: Punchline) => Promise<string | null>
   updatePunchline: (id: string, text: string, threshold: number) => Promise<string | null>
   removePunchline: (id: string) => Promise<string | null>
@@ -269,6 +288,30 @@ export function useLeague(): LeagueData {
     return null
   }
 
+  async function setGear(playerId: string, gear: Gear): Promise<string | null> {
+    if (!supabase) return 'Supabase n’est pas configuré.'
+    const { error: err } = await supabase.from('players').update({ gear }).eq('id', playerId)
+    if (err) return err.message
+    await refetch()
+    return null
+  }
+
+  async function award(awards: Award[]): Promise<string | null> {
+    if (!supabase) return 'Supabase n’est pas configuré.'
+    const client = supabase
+    const legend_at = new Date().toISOString()
+    const results = await Promise.all(
+      awards.map(({ playerId, rewards, legend }) =>
+        client
+          .from('players')
+          .update(legend ? { rewards, legend_at } : { rewards })
+          .eq('id', playerId),
+      ),
+    )
+    await refetch()
+    return results.find(({ error: err }) => err)?.error?.message ?? null
+  }
+
   /** Dépose (file) ou retire (null) la signature sonore d'un joueur. */
   async function setSignature(playerId: string, file: File | null): Promise<string | null> {
     if (!supabase) return 'Supabase n’est pas configuré.'
@@ -391,6 +434,8 @@ export function useLeague(): LeagueData {
     setSignature,
     setBirthday,
     setDart,
+    setGear,
+    award,
     addPunchline,
     updatePunchline,
     removePunchline,

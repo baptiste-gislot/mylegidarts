@@ -3,9 +3,7 @@
 
 import { type Badge, computeBadges } from './badges'
 import type { PlayedGame, PlayedTournament } from './career'
-import { resultFor } from './matchOutcome'
 import { METALS, metalOf } from './medals'
-import type { DuelStatRow } from './useLeague'
 
 export interface PlayedMatch {
   id: string
@@ -17,7 +15,6 @@ export interface PlayerRecord {
   playerId: string
   /** Toutes les sessions de ses parties, tous jeux, adversaires compris. */
   games: PlayedGame[]
-  duels: DuelStatRow[]
   tournaments: PlayedTournament[]
 }
 
@@ -26,47 +23,60 @@ export interface Unlock {
   badge: Badge
 }
 
-/** Le bilan des face-à-face d'avant la partie : la vue duel_stats la compte déjà. */
-function duelsBefore({ playerId, games, duels }: PlayerRecord, matchId: string): DuelStatRow[] {
-  const sessions = games.filter((game) => game.match_id === matchId)
-  const mine = sessions.find((game) => game.player_id === playerId)
-  const opponent = sessions.find((game) => game.player_id !== playerId)
-  if (!mine || !opponent || sessions.length !== 2) return duels
-  const result = resultFor(mine, sessions)
-  return duels
-    .map((duel) =>
-      duel.opponent_id === opponent.player_id
-        ? {
-            ...duel,
-            played: duel.played - 1,
-            wins: duel.wins - (result === 1 ? 1 : 0),
-            losses: duel.losses - (result === -1 ? 1 : 0),
-          }
-        : duel,
-    )
-    .filter((duel) => duel.played > 0)
-}
-
-function badgesOf({ playerId, games, duels, tournaments }: PlayerRecord): Badge[] {
+/** Tous les trophées du joueur, à partir de sa carrière. */
+export function badgesOf({ playerId, games, tournaments }: PlayerRecord): Badge[] {
   const challenges = games
     .filter((g) => g.player_id === playerId && g.mode === 'volees' && g.powers === null)
     .sort((a, b) => a.created_at.localeCompare(b.created_at))
-  return computeBadges(challenges, duels, { playerId, games, tournaments })
+  return computeBadges(challenges, { playerId, games, tournaments })
 }
 
-/** Les trophées du joueur que cette partie a débloqués. */
-export function unlockedBy(match: PlayedMatch, record: PlayerRecord): Badge[] {
-  const before = badgesOf({
+/** La carrière du joueur sans cette partie. */
+export function withoutMatch(match: PlayedMatch, record: PlayerRecord): PlayerRecord {
+  return {
     ...record,
     games: record.games.filter((game) => game.match_id !== match.id),
-    duels: duelsBefore(record, match.id),
     tournaments: record.tournaments.map(({ def, sessions }) => ({
       def,
       sessions: sessions.filter(
         (s) => def.id !== match.tournament?.id || s.tournament_slot !== match.tournament.slot,
       ),
     })),
-  })
+  }
+}
+
+/** La carrière du joueur avec cette partie, comptée une seule fois même si elle y est déjà. */
+export function withMatch(
+  match: PlayedMatch,
+  record: PlayerRecord,
+  sessions: PlayedGame[],
+): PlayerRecord {
+  const before = withoutMatch(match, record)
+  return {
+    ...before,
+    games: [...before.games, ...sessions],
+    tournaments: before.tournaments.map(({ def, sessions: played }) => ({
+      def,
+      sessions:
+        def.id === match.tournament?.id
+          ? [
+              ...played,
+              ...sessions.map(({ player_id, total, won, created_at }) => ({
+                player_id,
+                total,
+                won,
+                created_at,
+                tournament_slot: match.tournament!.slot,
+              })),
+            ]
+          : played,
+    })),
+  }
+}
+
+/** Les trophées du joueur que cette partie a débloqués. */
+export function unlockedBy(match: PlayedMatch, record: PlayerRecord): Badge[] {
+  const before = badgesOf(withoutMatch(match, record))
   const had = new Set(before.filter((badge) => badge.earned).map((badge) => badge.id))
   return badgesOf(record).filter((badge) => badge.earned && !had.has(badge.id))
 }

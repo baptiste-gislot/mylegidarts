@@ -76,6 +76,35 @@ Le bilan cumulé de tous les duels entre deux joueurs.
 **Trophée secret**:
 Un trophée affiché « ??? » au profil tant que le joueur ne l'a pas débloqué.
 
+## Collection
+
+**Collection**:
+Les trophées d'un joueur, mesurés en pourcentage des 91 qui comptent. Ceux du 180 sont un bonus au-delà de 100 %.
+
+**Étagère**:
+Une famille de trophées dans la vitrine du profil. Complète, elle donne une cible et livre une **énigme**.
+_Avoid_: Catégorie
+
+**Énigme**:
+L'indice sur un **trophée secret**, lisible une fois l'**étagère** qui le garde complète.
+
+**Palier**:
+25, 50, 75 ou 100 % de la **collection** : chacun donne une entrée ou un sacre.
+
+**Récompense**:
+Ce que la **collection** débloque : titre, cible, effet d'impact, entrée, sacre ou fléchettes. Une fois remise, elle reste acquise.
+_Avoid_: Cosmétique, skin
+
+**Panoplie**:
+Les **récompenses** qu'un joueur a choisi de porter.
+_Avoid_: Équipement, loadout
+
+**Butin**:
+L'écran de fin de partie qui remet à un joueur ses nouvelles **récompenses**. Le premier est un rattrapage de tous ses anciens trophées.
+
+**Mur des légendes**:
+Les plaques des joueurs qui ont réuni toute la **collection**, dans l'ordre d'arrivée, sur l'**écran d'attente**.
+
 ## Tournois
 
 **Tournoi**:

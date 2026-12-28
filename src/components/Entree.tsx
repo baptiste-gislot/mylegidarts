@@ -3,6 +3,7 @@
 import { type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react'
 import { type DartSkin, skinColor } from '@/lib/dartSkins'
 import type { PlayerFigure } from '@/lib/playerFigures'
+import type { Gear } from '@/lib/rewards'
 import type { BoardHandle } from './Board3D'
 
 /** Durée de l'entrée : la caméra finit de face au moment où l'écran de partie revient. */
@@ -15,8 +16,12 @@ const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, 
 interface EntreeProps {
   name: string
   nickname: string | null
+  /** Le titre qu'il porte, sous son nom. */
+  title: string | null
   /** Ses fléchettes, qui donnent la couleur. */
   skin: DartSkin
+  /** Sa cible et son entrée, si sa collection les lui a données. */
+  gear: Gear
   game: string
   figures: PlayerFigure[]
   /** C'est son anniversaire. */
@@ -35,7 +40,9 @@ interface EntreeProps {
 export function Entree({
   name,
   nickname,
+  title,
   skin,
+  gear,
   game,
   figures,
   birthday,
@@ -44,9 +51,9 @@ export function Entree({
   onSkip,
 }: EntreeProps) {
   const [phase, setPhase] = useState<'noir' | 'scene' | 'fond'>('noir')
-  const latest = useRef({ onDone, skin })
+  const latest = useRef({ onDone, skin, gear })
   useEffect(() => {
-    latest.current = { onDone, skin }
+    latest.current = { onDone, skin, gear }
   })
 
   useEffect(() => {
@@ -55,7 +62,10 @@ export function Entree({
       const ready = board.current?.whenReady().then(() => true) ?? false
       const live = await Promise.race([ready, wait(BOARD_MAX_MS).then(() => false)])
       if (cancelled) return
-      if (live) board.current?.ceremony('entree', latest.current.skin)
+      if (live) {
+        const { skin, gear } = latest.current
+        board.current?.ceremony('entree', { skin, board: gear.board, style: gear.entrance })
+      }
       setPhase(live ? 'scene' : 'fond')
       await wait(ENTRANCE_MS)
       if (!cancelled) latest.current.onDone()
@@ -70,6 +80,7 @@ export function Entree({
   return (
     <div
       className={`entree entree--${phase}`}
+      data-style={gear.entrance ?? undefined}
       style={
         {
           '--player': skinColor(skin),
@@ -83,6 +94,7 @@ export function Entree({
             {birthday ? 'Joyeux anniversaire' : 'Entrée en piste'} <span>{game}</span>
           </p>
           <p className="entree__name">{name}</p>
+          {title && <p className="entree__honour">{title}</p>}
           {nickname && <p className="entree__nick">« {nickname} »</p>}
           {figures.length > 0 ? (
             <dl className="entree__figures">

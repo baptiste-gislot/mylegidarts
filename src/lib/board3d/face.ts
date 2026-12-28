@@ -4,27 +4,24 @@ import { SECTOR_STEP } from '@/lib/boardGeometry'
 import { BOARD_SECTORS } from '@/lib/heatmap'
 import { BOARD_MM } from '@/lib/realBoard'
 import type { Dart } from '@/lib/scoring'
+import { type FaceLook, STUDIO_FACE } from './boardLooks'
+import { friezeTexture, grainTexture } from './boardSurfaces'
 import { MM, paint } from './units'
 
-const COLORS = {
-  dark: '#14161d',
-  light: '#ecdfbd',
-  red: '#d92b33',
-  green: '#148a4b',
-  ring: '#0c0d12',
-}
+/** La teinte d'une zone de la cible, qu'une autre cible remplace. */
+type Tone = 'dark' | 'light' | 'hot' | 'cold' | 'crown'
+const TONES: Tone[] = ['dark', 'light', 'hot', 'cold', 'crown']
 
 /** Côté du carreau de fibres, en unités de scène. */
 const FIBRE_TILE = 0.7
 
 /** Portion d'anneau dans le plan de la cible, angles depuis le haut, sens horaire. */
-function sector(r0: number, r1: number, a0: number, a1: number, steps: number, color: string) {
+function sector(r0: number, r1: number, a0: number, a1: number, steps: number, tone?: Tone) {
   const positions: number[] = []
   const normals: number[] = []
   const uvs: number[] = []
-  const colors: number[] = []
+  const tones: number[] = []
   const index: number[] = []
-  const tint = new THREE.Color(color)
   for (let i = 0; i <= steps; i++) {
     const a = a0 + ((a1 - a0) * i) / steps
     for (const r of [r0 * MM, r1 * MM]) {
@@ -33,7 +30,7 @@ function sector(r0: number, r1: number, a0: number, a1: number, steps: number, c
       positions.push(x, y, 0)
       normals.push(0, 0, 1)
       uvs.push(x / FIBRE_TILE, y / FIBRE_TILE)
-      colors.push(tint.r, tint.g, tint.b)
+      if (tone) tones.push(TONES.indexOf(tone))
     }
     if (i < steps) {
       const inner = i * 2
@@ -44,7 +41,7 @@ function sector(r0: number, r1: number, a0: number, a1: number, steps: number, c
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3))
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
-  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  if (tone) geometry.setAttribute('tone', new THREE.Float32BufferAttribute(tones, 1))
   geometry.setIndex(index)
   return geometry
 }
@@ -58,42 +55,22 @@ const RINGS = [
 
 function faceGeometry() {
   const parts = [
-    sector(0, BOARD_MM.bullseye, 0, Math.PI * 2, 32, COLORS.red),
-    sector(BOARD_MM.bullseye, BOARD_MM.bull, 0, Math.PI * 2, 48, COLORS.green),
-    sector(BOARD_MM.doubleOut, BOARD_MM.edge, 0, Math.PI * 2, 120, COLORS.ring),
+    sector(0, BOARD_MM.bullseye, 0, Math.PI * 2, 32, 'hot'),
+    sector(BOARD_MM.bullseye, BOARD_MM.bull, 0, Math.PI * 2, 48, 'cold'),
+    sector(BOARD_MM.doubleOut, BOARD_MM.edge, 0, Math.PI * 2, 120, 'crown'),
   ]
   BOARD_SECTORS.forEach((_, i) => {
     const a0 = (i - 0.5) * SECTOR_STEP
     const a1 = (i + 0.5) * SECTOR_STEP
     const even = i % 2 === 0
     for (const { r0, r1, scoring } of RINGS) {
-      const color = scoring ? (even ? COLORS.red : COLORS.green) : even ? COLORS.dark : COLORS.light
-      parts.push(sector(r0, r1, a0, a1, 8, color))
+      const tone = scoring ? (even ? 'hot' : 'cold') : even ? 'dark' : 'light'
+      parts.push(sector(r0, r1, a0, a1, 8, tone))
     }
   })
   const merged = mergeGeometries(parts)
   for (const part of parts) part.dispose()
   return merged
-}
-
-/** Le bout des fibres de sisal, vu de face : un semis de points serrés. */
-function fibreTexture() {
-  const size = 512
-  const canvas = paint(size, size, (ctx) => {
-    ctx.fillStyle = '#d6d6d6'
-    ctx.fillRect(0, 0, size, size)
-    for (let i = 0; i < 26000; i++) {
-      const shade = 150 + Math.random() * 105
-      ctx.fillStyle = `rgba(${shade}, ${shade}, ${shade}, 0.55)`
-      ctx.fillRect(Math.random() * size, Math.random() * size, 1 + Math.random() * 2.2, 1.4)
-    }
-  })
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.wrapS = THREE.RepeatWrapping
-  texture.wrapT = THREE.RepeatWrapping
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 4
-  return texture
 }
 
 /** La couronne des numéros, dans la fonte d'affichage de l'app. */
@@ -155,28 +132,45 @@ export interface Face {
   group: THREE.Group
   /** Éclaire le segment visé ; null éteint tout. */
   highlight: (dart: Dart | null) => void
+  /** Fabrique d'avance ce qu'il faut pour cette cible, et rend ses textures à charger. */
+  prepare: (look: FaceLook) => THREE.Texture[]
+  /** Change de matières ; les zones et les numéros ne bougent pas. */
+  dress: (look: FaceLook) => void
 }
 
 export function buildFace(fontFamily: string): Face {
   const group = new THREE.Group()
-  const fibres = fibreTexture()
+  /** Les matières déjà fabriquées : le grain, puis la frise s'il y en a une. */
+  const wardrobe = new Map<FaceLook, THREE.Texture[]>()
+  const prepare = (look: FaceLook) => {
+    let textures = wardrobe.get(look)
+    if (!textures) {
+      const { grain, frieze: band } = look
+      textures = [grainTexture(grain), ...(band ? [friezeTexture(band)] : [])]
+      wardrobe.set(look, textures)
+    }
+    return textures
+  }
+  const [sisal] = prepare(STUDIO_FACE)
 
-  const surface = new THREE.Mesh(
-    faceGeometry(),
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      map: fibres,
-      bumpMap: fibres,
-      bumpScale: 0.6,
-      roughness: 0.92,
-      metalness: 0,
-    }),
-  )
+  const geometry = faceGeometry()
+  const tones = geometry.getAttribute('tone')
+  geometry.deleteAttribute('tone')
+  const colors = new THREE.BufferAttribute(new Float32Array(tones.count * 3), 3)
+  geometry.setAttribute('color', colors)
+  const material = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    map: sisal,
+    bumpMap: sisal,
+    bumpScale: 0.6,
+  })
+  const surface = new THREE.Mesh(geometry, material)
   surface.receiveShadow = true
   group.add(surface)
 
+  const crown = new THREE.RingGeometry(BOARD_MM.doubleOut * MM, BOARD_MM.edge * MM, 96)
   const numbers = new THREE.Mesh(
-    new THREE.RingGeometry(BOARD_MM.doubleOut * MM, BOARD_MM.edge * MM, 96),
+    crown,
     new THREE.MeshStandardMaterial({
       map: numberTexture(fontFamily),
       transparent: true,
@@ -186,16 +180,30 @@ export function buildFace(fontFamily: string): Face {
   numbers.position.z = 0.006
   group.add(numbers)
 
+  const frieze = new THREE.Mesh(
+    crown,
+    // Une image dès le départ : changer de frise ne recompile rien.
+    new THREE.MeshStandardMaterial({
+      map: sisal,
+      transparent: true,
+      roughness: 0.35,
+      metalness: 0.45,
+    }),
+  )
+  frieze.position.z = 0.0045
+  frieze.visible = false
+  group.add(frieze)
+
   const wires = new THREE.Mesh(
     wireGeometry(),
-    new THREE.MeshStandardMaterial({ color: '#c9ced8', metalness: 0.95, roughness: 0.32 }),
+    new THREE.MeshStandardMaterial({ metalness: 0.95, roughness: 0.32 }),
   )
   group.add(wires)
 
   // La tranche de la cible, visible dès que la caméra quitte l'axe.
   const side = new THREE.Mesh(
     new THREE.CylinderGeometry(BOARD_MM.edge * MM, BOARD_MM.edge * MM, 0.38, 96, 1, true),
-    new THREE.MeshStandardMaterial({ color: '#17181d', roughness: 0.85 }),
+    new THREE.MeshStandardMaterial({ roughness: 0.85 }),
   )
   side.rotation.x = Math.PI / 2
   side.position.z = -0.19
@@ -203,16 +211,15 @@ export function buildFace(fontFamily: string): Face {
 
   // Un seul maillage par anneau, tourné vers le secteur visé.
   const glow = new THREE.MeshBasicMaterial({
-    color: '#ffd23f',
     transparent: true,
     opacity: 0.5,
     depthWrite: false,
   })
   const half = SECTOR_STEP / 2
   const beams = [
-    ...RINGS.map(({ r0, r1 }) => sector(r0, r1, -half, half, 8, '#ffffff')),
-    sector(BOARD_MM.bullseye, BOARD_MM.bull, 0, Math.PI * 2, 48, '#ffffff'),
-    sector(0, BOARD_MM.bullseye, 0, Math.PI * 2, 32, '#ffffff'),
+    ...RINGS.map(({ r0, r1 }) => sector(r0, r1, -half, half, 8)),
+    sector(BOARD_MM.bullseye, BOARD_MM.bull, 0, Math.PI * 2, 48),
+    sector(0, BOARD_MM.bullseye, 0, Math.PI * 2, 32),
   ].map((geometry) => {
     const mesh = new THREE.Mesh(geometry, glow)
     mesh.position.z = 0.003
@@ -221,8 +228,32 @@ export function buildFace(fontFamily: string): Face {
     return mesh
   })
 
+  const dress = (look: FaceLook) => {
+    const shades = TONES.map((tone) => new THREE.Color(look[tone]))
+    for (let i = 0; i < tones.count; i++) {
+      const shade = shades[tones.getX(i)]
+      colors.setXYZ(i, shade.r, shade.g, shade.b)
+    }
+    colors.needsUpdate = true
+    const [grain, band] = prepare(look)
+    material.map = grain
+    material.bumpMap = grain
+    material.roughness = look.rough
+    material.metalness = look.metal
+    numbers.material.color.set(look.numbers)
+    if (band) frieze.material.map = band
+    frieze.visible = band !== undefined
+    wires.material.color.set(look.wire)
+    wires.material.emissive.set(look.wireGlow ?? '#000000')
+    side.material.color.set(look.side)
+    glow.color.set(look.aim)
+  }
+  dress(STUDIO_FACE)
+
   return {
     group,
+    prepare,
+    dress,
     highlight: (dart) => {
       for (const beam of beams) beam.visible = false
       if (!dart || dart.sector === 0) return

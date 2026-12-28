@@ -1,11 +1,13 @@
 'use client'
 
 import { useState } from 'react'
-import { type Badge, FAMILIES, type Family } from '@/lib/badges'
-import { RARES } from '@/lib/dartSkins'
+import { type Badge, FAMILIES, type Family, isShelfDone } from '@/lib/badges'
 import { type MedalLook, medalOf } from '@/lib/medals'
+import { prizeOf, rewardOfShelf } from '@/lib/rewards'
 import { useMedalPhotos } from '@/lib/useMedalPhotos'
+import { Clue } from './Clue'
 import { MedalViewer } from './MedalViewer'
+import { ProgressBar, ProgressCount } from './TrophyProgress'
 
 interface BadgeGridProps {
   badges: Badge[]
@@ -23,6 +25,8 @@ export function BadgeGrid({ badges }: BadgeGridProps) {
   const missing = members.filter((badge) => !badge.earned)
   const shelf = [...earned, ...missing]
   const photoOf = useMedalPhotos(shelf.map(medalOf))
+  const board = rewardOfShelf(family)
+  const complete = isShelfDone(badges, family)
   return (
     <div className="vitrine">
       <div className="chips vitrine__families">
@@ -44,11 +48,17 @@ export function BadgeGrid({ badges }: BadgeGridProps) {
           )
         })}
       </div>
+      {board && (
+        <p className={complete ? 'vitrine__board vitrine__board--won' : 'vitrine__board'}>
+          {complete ? 'Étagère complète, cible gagnée' : 'Étagère à compléter pour la cible'}{' '}
+          <strong>{board.label}</strong>
+        </p>
+      )}
       {earned.length > 0 ? (
         <ul className="vitrine__shelf">
           {earned.map((badge, i) => {
             const look = medalOf(badge)
-            const prize = RARES.find((rare) => rare.badge === badge.id)
+            const prize = prizeOf(badge.id)
             return (
               <li key={badge.id}>
                 <button type="button" className="trophy" onClick={() => setHeld(i)}>
@@ -56,7 +66,7 @@ export function BadgeGrid({ badges }: BadgeGridProps) {
                   <span className="trophy__plinth">
                     <span className="trophy__name">{badge.label}</span>
                     <span className="trophy__desc">{badge.description}</span>
-                    {prize && <span className="trophy__prize">Fléchettes {prize.label}</span>}
+                    {prize && <span className="trophy__prize">A débloqué {prize}</span>}
                   </span>
                 </button>
               </li>
@@ -70,6 +80,7 @@ export function BadgeGrid({ badges }: BadgeGridProps) {
         <ul className="vitrine__reserve" aria-label="Trophées à gagner">
           {missing.map((badge, i) => {
             const look = medalOf(badge)
+            const prize = badge.secret ? null : prizeOf(badge.id)
             return (
               <li key={badge.id}>
                 <button
@@ -79,8 +90,13 @@ export function BadgeGrid({ badges }: BadgeGridProps) {
                 >
                   <MedalPhoto look={look} src={photoOf(look)} className="reserve__medal" />
                   <span className="reserve__text">
-                    <span className="reserve__name">{look.label}</span>
+                    <span className="reserve__name">
+                      {look.label} <ProgressCount badge={badge} />
+                    </span>
+                    <ProgressBar badge={badge} />
                     <span className="reserve__desc">{look.description}</span>
+                    <Clue badge={badge} className="reserve__clue" />
+                    {prize && <span className="reserve__prize">Débloque {prize}</span>}
                   </span>
                 </button>
               </li>

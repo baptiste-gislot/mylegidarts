@@ -66,6 +66,10 @@ export const RARE_LOOKS: Record<Rare, RareLook> = {
   costume: look('#1f2c5c', 'lisse', '#f4c84f', '#a3162c', 0.1),
   injuste: look('#c4222a', 'molete', '#ffe14a', '#170509', 0.6),
   dossard: look('#ff7a2b', 'molete', '#f6ff5a', '#16181f', 0.3),
+  diamant: look('#eefaff', 'ecailles', '#ffffff', '#9fdcf5', 1, {
+    iridescent: true,
+    gleaming: true,
+  }),
 }
 
 export const RARE_ART: Record<Rare, Art> = { ...PRESTIGE_ART, ...WINK_ART }

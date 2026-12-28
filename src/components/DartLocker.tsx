@@ -1,8 +1,8 @@
 'use client'
 
 import { type CSSProperties, useEffect, useRef, useState } from 'react'
-import type { Badge } from '@/lib/badges'
 import type { Studio } from '@/lib/board3d/studio'
+import type { Collection } from '@/lib/collection'
 import {
   BARRELS,
   type DartSkin,
@@ -15,6 +15,7 @@ import {
   stockSkin,
 } from '@/lib/dartSkins'
 import { useLeagueContext } from '@/lib/LeagueProvider'
+import { givenTo, hasWon, howTo } from '@/lib/rewards'
 import { useDartPhotos } from '@/lib/useDartPhotos'
 import type { PlayerRow } from '@/lib/useLeague'
 import { useToast } from './Toaster'
@@ -37,7 +38,7 @@ const SHELVES = [
  * modèles rares. Un modèle à gagner s'essaie sous les projecteurs, sans pouvoir
  * être enregistré ; un secret ne montre rien.
  */
-export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badge[] }) {
+export function DartLocker({ player, collection }: { player: PlayerRow; collection: Collection }) {
   const { setDart } = useLeagueContext()
   const toast = useToast()
   const saved = readSkin(player.dart)
@@ -110,15 +111,22 @@ export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badg
     )
   }
 
+  const { badges } = collection
+  const given = givenTo(player)
+  /** Un trophée précis, ou toute la collection pour les fléchettes en diamant. */
+  const priceOf = ({ badge }: RareModel) => (badge ? { badge } : { percent: 100 })
   const badgeOf = (model: RareModel) => badges.find(({ id }) => id === model.badge)
   // Un modèle déjà choisi reste au joueur, même si la partie qui l'a gagné est supprimée.
-  const isOpen = (model: RareModel) => !!badgeOf(model)?.earned || saved?.rare === model.id
+  const isOpen = (model: RareModel) =>
+    hasWon({ key: `dart:${model.id}`, by: priceOf(model) }, collection, given) ||
+    saved?.rare === model.id
   const isHidden = (model: RareModel) => !isOpen(model) && !!badgeOf(model)?.secret
   const shown = MODELS.filter((model) => !isHidden(model))
   const photoOf = useDartPhotos(seen ? shown.map(({ id }) => id) : [])
 
   const rare = MODELS.find(({ id }) => id === draft.rare)
-  const missing = rare && !isOpen(rare) ? badgeOf(rare) : undefined
+  const locked = rare && !isOpen(rare) ? rare : undefined
+  const trophy = locked && badgeOf(locked)
   return (
     <section ref={sectionRef} id={LOCKER_ID}>
       <h2 className="section-title">Ses fléchettes</h2>
@@ -201,7 +209,7 @@ export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badg
                       <span className="rare__wink">Façon {model.wink}</span>
                     )}
                     <span className="rare__how">
-                      {open ? badge?.label : hidden ? 'Trophée secret' : badge?.description}
+                      {open && badge ? badge.label : howTo(priceOf(model), badges)}
                     </span>
                   </button>
                 )
@@ -214,16 +222,24 @@ export function DartLocker({ player, badges }: { player: PlayerRow; badges: Badg
             Les fléchettes n’ont pas été enregistrées : {failure}
           </p>
         )}
-        {missing && (
+        {locked && (
           <p className="locker__missing">
-            À débloquer avec le trophée <strong>{missing.label}</strong> : {missing.description}
+            {trophy ? (
+              <>
+                À débloquer avec le trophée <strong>{trophy.label}</strong> : {trophy.description}
+              </>
+            ) : (
+              <>
+                À débloquer en réunissant <strong>toute la collection</strong>.
+              </>
+            )}
           </p>
         )}
         <div className="locker__actions">
           <button
             type="button"
             className="button-primary"
-            disabled={saving || !!missing || (saved !== null && same(saved, draft))}
+            disabled={saving || !!locked || (saved !== null && same(saved, draft))}
             onClick={() => void save(draft)}
           >
             {saving ? 'Enregistrement…' : 'Enregistrer ses fléchettes'}

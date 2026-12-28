@@ -4,14 +4,17 @@ import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useState } from 'react'
 import { BadgeGrid } from '@/components/BadgeGrid'
+import { CollectionPanel } from '@/components/CollectionPanel'
 import { DartLocker } from '@/components/DartLocker'
 import { GameRecord } from '@/components/GameRecord'
+import { GearLocker } from '@/components/GearLocker'
 import { ImpactBoard } from '@/components/ImpactBoard'
 import { PlayerAvatar } from '@/components/PlayerAvatar'
 import { ScoreChart } from '@/components/ScoreChart'
 import { SetupNotice } from '@/components/SetupNotice'
 import { computeBadges } from '@/lib/badges'
 import { playedTournaments } from '@/lib/career'
+import { collectionOf } from '@/lib/collection'
 import { useLeagueContext } from '@/lib/LeagueProvider'
 import {
   bestVolleyDetail,
@@ -20,6 +23,7 @@ import {
   hotStreak,
   recentForm,
 } from '@/lib/profileStats'
+import { titleOf } from '@/lib/rewards'
 import { count180s, dartBreakdown, dartLabel, sessionTotal, volleys } from '@/lib/scoring'
 import type { PlayerRow } from '@/lib/useLeague'
 import { useDuels, usePlayerGames, usePlayerSessions } from '@/lib/useSessions'
@@ -38,7 +42,7 @@ export default function ProfilPage() {
   const { players, gameCounts, loading, error, configured } = useLeagueContext()
   const { sessions: own, error: sessionsError } = usePlayerSessions(id)
   const duels = useDuels(id)
-  const games = usePlayerGames(id) ?? []
+  const career = usePlayerGames(id)
   const { tournaments } = useTournaments()
   const { sessions: tournamentSessions } = useTournamentSessions()
   const [heatScope, setHeatScope] = useState<'all' | 'month'>('all')
@@ -63,6 +67,27 @@ export default function ProfilPage() {
 
   if (own === null) return <p className="empty">Chargement du profil…</p>
   const played = gameCounts[id] ?? 0
+  const games = career ?? []
+  const collection = collectionOf(
+    computeBadges(own, {
+      playerId: id,
+      games,
+      tournaments: playedTournaments(tournaments ?? [], tournamentSessions ?? []),
+    }),
+  )
+  const { badges } = collection
+
+  /** Sa collection et ce qu'elle lui ouvre ; elle attend sa carrière pour ne pas sauter. */
+  const progress = career && <CollectionPanel collection={collection} />
+  /* Ces colonnes n'existent qu'une fois les migrations v14 et v16 passées. */
+  const lockers = (
+    <>
+      {'gear' in player && career && (
+        <GearLocker key={`panoplie-${id}`} player={player} collection={collection} />
+      )}
+      {'dart' in player && <DartLocker key={id} player={player} collection={collection} />}
+    </>
+  )
 
   if (own.length === 0) {
     return (
@@ -77,7 +102,12 @@ export default function ProfilPage() {
           </p>
         </div>
         <GameRecord playerId={id} rows={games} />
-        {'dart' in player && <DartLocker key={id} player={player} badges={computeBadges([], [])} />}
+        {progress}
+        <section>
+          <h2 className="section-title">Trophées</h2>
+          <BadgeGrid badges={badges} />
+        </section>
+        {lockers}
       </div>
     )
   }
@@ -95,12 +125,6 @@ export default function ProfilPage() {
   const form = recentForm(totals)
   const sigma = consistency(totals)
   const streak = hotStreak(totals)
-  const badges = computeBadges(own, duels ?? [], {
-    playerId: id,
-    games,
-    tournaments: playedTournaments(tournaments ?? [], tournamentSessions ?? []),
-  })
-  const earnedBadges = badges.filter((b) => b.earned).length
 
   const now = new Date()
   const monthDarts = own
@@ -123,6 +147,7 @@ export default function ProfilPage() {
   return (
     <div className="stack">
       <ProfilHeader player={player} />
+      {progress}
 
       <div className="tiles">
         <div className="tile tile--hero">
@@ -191,14 +216,11 @@ export default function ProfilPage() {
       </div>
 
       <section>
-        <h2 className="section-title">
-          Trophées · {earnedBadges}/{badges.length}
-        </h2>
+        <h2 className="section-title">Trophées</h2>
         <BadgeGrid badges={badges} />
       </section>
 
-      {/* La colonne n'existe qu'une fois la migration v14 passée. */}
-      {'dart' in player && <DartLocker key={id} player={player} badges={badges} />}
+      {lockers}
 
       {own.length >= 2 && (
         <section>
@@ -330,6 +352,7 @@ export default function ProfilPage() {
 }
 
 function ProfilHeader({ player }: { player: PlayerRow }) {
+  const title = titleOf(player)
   return (
     <div className="profil-head">
       <Link href="/" className="button-ghost">
@@ -337,10 +360,13 @@ function ProfilHeader({ player }: { player: PlayerRow }) {
       </Link>
       <div className="profil-head__who">
         <PlayerAvatar name={player.name} />
-        <h2 className="profil-head__name">
-          {player.name}
-          {player.nickname && <em className="board__nickname"> « {player.nickname} »</em>}
-        </h2>
+        <div>
+          <h2 className="profil-head__name">
+            {player.name}
+            {player.nickname && <em className="board__nickname"> « {player.nickname} »</em>}
+          </h2>
+          {title && <p className="profil-head__title">{title}</p>}
+        </div>
       </div>
     </div>
   )

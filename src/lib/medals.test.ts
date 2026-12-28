@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type Badge, computeBadges } from './badges'
 import { METALS, medalOf, metalOf, RARER } from './medals'
 
-const badges = computeBadges([], [])
+const badges = computeBadges([])
 const find = (id: string) => badges.find((badge) => badge.id === id) as Badge
 
 describe('metalOf', () => {

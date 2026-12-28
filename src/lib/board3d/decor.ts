@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { Mood } from '@/lib/calendar'
 import { BOARD_MM } from '@/lib/realBoard'
+import type { BoardId } from '@/lib/rewards'
+import { buildRoom, type Lights, type Room } from './rooms'
 import { MM, paint } from './units'
 
 const EDGE = BOARD_MM.edge * MM
@@ -14,8 +16,16 @@ interface Wave {
 
 export interface Decor {
   group: THREE.Group
-  /** Projecteurs et public : la part du décor que les réglages allégés retirent. */
-  extras: THREE.Group
+  /** Projecteurs, public et poussières : la part du décor que les réglages allégés retirent. */
+  showExtras: (on: boolean) => void
+  /** Fabrique d'avance la salle d'une cible, et rend ses images à charger. */
+  prepare: (board: BoardId) => THREE.Texture[]
+  /** Passe dans la salle de cette cible ; null rend le plateau. */
+  dress: (board: BoardId | null) => Room | null
+  /** Le public laisse la place à une mise en scène. */
+  hideCrowd: (hidden: boolean) => void
+  /** La salle, éteinte (0) ou allumée (1). */
+  dim: (share: number) => void
   /** Une onde de lumière part de la cible et traverse le mur de LED. */
   pulse: (color: string, strength: number, now: number) => void
   /** Le public se lève jusqu'à cet instant (secondes). */
@@ -23,16 +33,14 @@ export interface Decor {
   update: (now: number) => void
 }
 
-/** Les couleurs d'un décor : lames du mur (de la plus vive à la plus sourde), cadre, rayonnement, projecteurs. */
-interface Palette {
+/** Les couleurs du plateau ; les lames du mur, de la plus vive à la plus sourde. */
+interface Palette extends Lights {
   wall: [string, string, string]
-  tube: string
-  glow: string
-  beams: [string, string]
 }
 
 const STUDIO: Palette = {
   wall: ['#4a5fb8', '#26346f', '#18214c'],
+  frame: '#0b0f22',
   tube: '#fff3cf',
   glow: '#8ea4ff',
   beams: ['#7f97ff', '#ffe9a8'],
@@ -41,18 +49,21 @@ const STUDIO: Palette = {
 const PALETTES: Partial<Record<Mood, Palette>> = {
   halloween: {
     wall: ['#c25a12', '#4a2166', '#25123d'],
+    frame: '#0b0f22',
     tube: '#ffa04d',
     glow: '#ff7a1f',
     beams: ['#a85cff', '#ff9a3d'],
   },
   poisson: {
     wall: ['#2f9bb3', '#14566f', '#0c3550'],
+    frame: '#0b0f22',
     tube: '#c8fbff',
     glow: '#4fd6e8',
     beams: ['#6fe3f2', '#b9fff0'],
   },
   'vendredi-13': {
     wall: ['#8e1f2c', '#3d1428', '#1f0e22'],
+    frame: '#0b0f22',
     tube: '#ff8d7a',
     glow: '#e5383b',
     beams: ['#e5383b', '#8a6bff'],
@@ -179,10 +190,10 @@ function ledWall(tones: Palette['wall']) {
   const color = new THREE.Color()
   return {
     mesh,
-    update: (now: number, waves: Wave[]) => {
+    update: (now: number, waves: Wave[], dim: number) => {
       cells.forEach((cell, i) => {
         const breath = 0.86 + 0.14 * Math.sin(now * 0.7 + cell.x * 0.5 - cell.y * 0.35)
-        color.copy(cell.base).multiplyScalar(breath)
+        color.copy(cell.base).multiplyScalar(breath * dim)
         for (const wave of waves) {
           const age = now - wave.start
           const distance = (cell.r - EDGE - age * 9) / 0.85
@@ -205,7 +216,7 @@ function halo(colors: Palette) {
   const group = new THREE.Group()
   const surround = new THREE.Mesh(
     new THREE.RingGeometry(EDGE - 0.01, HALO_RADIUS, 96),
-    new THREE.MeshStandardMaterial({ color: '#0b0f22', roughness: 0.8 }),
+    new THREE.MeshStandardMaterial({ color: colors.frame, roughness: 0.8 }),
   )
   surround.position.z = -0.12
   const tube = new THREE.Mesh(
@@ -240,7 +251,53 @@ function halo(colors: Palette) {
   )
   glow.position.z = -0.5
   group.add(surround, tube, glow)
-  return { group, tube: tube.material, glow: glow.material }
+  return { group, surround: surround.material, tube: tube.material, glow: glow.material }
+}
+
+/** L'onde d'un impact, dans une salle sans mur de LED : un anneau de lumière qui s'ouvre. */
+function ripples() {
+  const texture = new THREE.CanvasTexture(
+    paint(256, 256, (ctx) => {
+      const ring = ctx.createRadialGradient(128, 128, 0, 128, 128, 128)
+      ring.addColorStop(0.62, 'rgba(255, 255, 255, 0)')
+      ring.addColorStop(0.86, 'rgba(255, 255, 255, 0.7)')
+      ring.addColorStop(1, 'rgba(255, 255, 255, 0)')
+      ctx.fillStyle = ring
+      ctx.fillRect(0, 0, 256, 256)
+    }),
+  )
+  const group = new THREE.Group()
+  const sheet = new THREE.PlaneGeometry(2, 2)
+  const rings = Array.from({ length: 3 }, () => {
+    const ring = new THREE.Mesh(
+      sheet,
+      new THREE.MeshBasicMaterial({
+        map: texture,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    )
+    ring.position.z = -1.5
+    group.add(ring)
+    return ring
+  })
+  return {
+    group,
+    update: (now: number, waves: Wave[]) => {
+      const latest = waves.slice(-rings.length)
+      rings.forEach((ring, i) => {
+        const wave = latest[i]
+        ring.visible = wave !== undefined
+        if (!wave) return
+        const age = now - wave.start
+        ring.scale.setScalar(EDGE + age * 9)
+        ring.material.color
+          .copy(wave.color)
+          .multiplyScalar(Math.exp(-age * 2) * Math.min(1, wave.strength) * 0.6)
+      })
+    },
+  }
 }
 
 /** Les faisceaux des projecteurs, accrochés au-dessus du cadre. */
@@ -288,10 +345,11 @@ function beams([outer, inner]: Palette['beams']) {
   })
 }
 
+const CROWD = { width: 2048, height: 384 }
+
 /** Une rangée de public à contre-jour, déjà floue dans la texture. */
-function crowdRow(tint: string, rim: string, blur: number) {
-  const width = 2048
-  const height = 384
+function crowdTexture(tint: string, rim: string, blur: number) {
+  const { width, height } = CROWD
   const canvas = paint(width, height, (ctx) => {
     ctx.filter = `blur(${blur}px)`
     ctx.lineCap = 'round'
@@ -328,9 +386,13 @@ function crowdRow(tint: string, rim: string, blur: number) {
   })
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
+  return texture
+}
+
+function crowdRow(map: THREE.Texture) {
   const mesh = new THREE.Mesh(
-    new THREE.PlaneGeometry(14, (14 * height) / width),
-    new THREE.MeshBasicMaterial({ map: texture, transparent: true, depthWrite: false }),
+    new THREE.PlaneGeometry(14, (14 * CROWD.height) / CROWD.width),
+    new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
   )
   mesh.renderOrder = 5
   return mesh
@@ -350,14 +412,25 @@ export function buildDecor(mood: Mood | null): Decor {
   group.add(wall.mesh, frame.group)
 
   const lights = beams(palette.beams)
+  const echo = ripples()
+  echo.group.visible = false
+  group.add(echo.group)
   for (const { mesh } of lights) extras.add(mesh)
   const flock = mood && drifters(mood)
   if (flock) extras.add(flock.mesh)
 
+  const cool = [crowdTexture('#0a1029', '#4259b5', 4), crowdTexture('#050817', '#2b3a80', 7)]
   const rows = [
-    { mesh: crowdRow('#0a1029', '#4259b5', 4), y: -2.54, z: 4.6, phase: 0 },
-    { mesh: crowdRow('#050817', '#2b3a80', 7), y: -2.24, z: 6.4, phase: 1.7 },
+    { mesh: crowdRow(cool[0]), y: -2.54, z: 4.6, phase: 0 },
+    { mesh: crowdRow(cool[1]), y: -2.24, z: 6.4, phase: 1.7 },
   ]
+  /** Le même public, à la lueur des lampes et des torches. */
+  let warm: THREE.Texture[] | null = null
+  const crowdOf = (kind: Room['crowd']) => {
+    if (kind !== 'chaud') return cool
+    warm ??= [crowdTexture('#140a06', '#96602c', 4), crowdTexture('#0a0503', '#5c3516', 7)]
+    return warm
+  }
   for (const { mesh, y, z } of rows) {
     mesh.position.set(0, y, z)
     extras.add(mesh)
@@ -365,12 +438,62 @@ export function buildDecor(mood: Mood | null): Decor {
 
   let waves: Wave[] = []
   let cheerEnd = 0
+  let dimmed = 1
   const restTube = new THREE.Color(palette.tube)
   const restGlow = new THREE.Color(palette.glow)
 
+  /** Les salles déjà construites : on n'en allume qu'une à la fois. */
+  const rooms = new Map<BoardId, Room>()
+  let room: Room | null = null
+  const roomOf = (board: BoardId) => {
+    let made = rooms.get(board)
+    if (!made) {
+      made = buildRoom(board)
+      made.group.visible = false
+      made.extras.visible = extras.visible
+      rooms.set(board, made)
+      group.add(made.group)
+    }
+    return made
+  }
+
   return {
     group,
-    extras,
+    showExtras: (on) => {
+      extras.visible = on
+      for (const made of rooms.values()) made.extras.visible = on
+    },
+    prepare: (board) => {
+      const { textures, crowd } = roomOf(board)
+      return crowd ? [...textures, ...crowdOf(crowd)] : textures
+    },
+    dress: (board) => {
+      const next = board && roomOf(board)
+      if (room) room.group.visible = false
+      if (next) next.group.visible = true
+      room = next
+      wall.mesh.visible = !next
+      echo.group.visible = next !== null
+      if (flock) flock.mesh.visible = !next
+      rows.forEach(({ mesh }, i) => {
+        mesh.visible = !next || next.crowd !== undefined
+        mesh.material.map = crowdOf(next?.crowd)[i]
+      })
+      const { frame: ring, tube, glow, beams: tones } = next?.lights ?? palette
+      frame.surround.color.set(ring)
+      restTube.set(tube)
+      restGlow.set(glow)
+      lights.forEach(({ mesh }, i) => {
+        mesh.material.color.set(tones[i === 0 || i === 3 ? 0 : 1])
+      })
+      return next
+    },
+    hideCrowd: (hidden) => {
+      for (const { mesh } of rows) mesh.position.x = hidden ? 60 : 0
+    },
+    dim: (share) => {
+      dimmed = share
+    },
     pulse: (color, strength, now) => {
       waves.push({ start: now, color: new THREE.Color(color), strength })
     },
@@ -379,19 +502,28 @@ export function buildDecor(mood: Mood | null): Decor {
     },
     update: (now) => {
       waves = waves.filter((wave) => now - wave.start < 3)
-      wall.update(now, waves)
+      if (room) {
+        const heat = waves.reduce(
+          (sum, wave) => sum + Math.exp(-(now - wave.start) * 2.6) * wave.strength,
+          0,
+        )
+        room.update(now, Math.min(1.2, heat), dimmed)
+        echo.update(now, waves)
+      } else wall.update(now, waves, dimmed)
 
       frame.tube.color.copy(restTube)
       frame.glow.color.copy(restGlow)
-      if (mood === 'noel') {
+      // Dans la salle d'un joueur, l'habillage du jour s'efface.
+      const dressing = room ? null : mood
+      if (dressing === 'noel') {
         // Un passage franc : à mi-chemin, rouge et vert donnent du marron.
         const share = THREE.MathUtils.smoothstep(Math.sin(now * 1.1), -0.12, 0.12)
         frame.tube.color.lerpColors(GARLAND[0], GARLAND[1], share)
         frame.glow.color.copy(frame.tube.color)
-      } else if (mood === 'vendredi-soir') {
+      } else if (dressing === 'vendredi-soir') {
         frame.tube.color.setHSL((now * 0.05) % 1, 0.9, 0.7)
         frame.glow.color.setHSL((now * 0.05 + 0.12) % 1, 0.85, 0.6)
-      } else if (mood === 'vendredi-13' && Math.sin(now * 0.9) > 0.97) {
+      } else if (dressing === 'vendredi-13' && Math.sin(now * 0.9) > 0.97) {
         // Un faux contact, de loin en loin.
         frame.tube.color.multiplyScalar(0.25)
         frame.glow.color.multiplyScalar(0.25)
@@ -401,15 +533,18 @@ export function buildDecor(mood: Mood | null): Decor {
         frame.tube.color.lerp(wave.color, flash)
         frame.glow.color.lerp(wave.color, flash)
       }
+      frame.tube.color.multiplyScalar(dimmed)
+      frame.glow.color.multiplyScalar(dimmed)
 
       if (!extras.visible) return
       lights.forEach(({ mesh, tilt }, i) => {
-        const swing = mood === 'vendredi-soir' ? 0.24 : 0.07
+        const swing = dressing === 'vendredi-soir' ? 0.24 : 0.07
         mesh.rotation.z = tilt + Math.sin(now * 0.35 + i * 1.4) * swing
-        if (mood === 'vendredi-soir')
+        mesh.material.opacity = 0.24 * dimmed
+        if (dressing === 'vendredi-soir')
           mesh.material.color.setHSL((now * 0.05 + i * 0.22) % 1, 0.9, 0.7)
       })
-      flock?.update(now)
+      if (!room) flock?.update(now)
       const cheer = THREE.MathUtils.clamp(cheerEnd - now, 0, 1)
       for (const { mesh, y, phase } of rows) {
         const jump = Math.abs(Math.sin(now * 7 + phase)) * 0.22 * cheer

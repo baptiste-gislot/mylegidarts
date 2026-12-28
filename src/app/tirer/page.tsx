@@ -4,11 +4,13 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BoardHandle } from '@/components/Board3D'
+import { Butin, type Loot } from '@/components/Butin'
 import { DartInput, preloadBoard } from '@/components/DartInput'
 import { useDialog } from '@/components/Dialog'
 import { EggCard } from '@/components/EggCard'
 import { Entree } from '@/components/Entree'
 import { LastVolley } from '@/components/LastVolley'
+import { NearestTrophies } from '@/components/NearestTrophies'
 import { RollingNumber } from '@/components/RollingNumber'
 import { Sacre } from '@/components/Sacre'
 import { SetupNotice } from '@/components/SetupNotice'
@@ -17,10 +19,10 @@ import { useToast } from '@/components/Toaster'
 import { TurnGameScorer } from '@/components/TurnGameScorer'
 import { type Honour, Unlocks } from '@/components/Unlocks'
 import { isBirthday, MOOD_GREETING, moodOf } from '@/lib/calendar'
+import { type Collection, collectionOf } from '@/lib/collection'
 import { skinOf, stockSkin } from '@/lib/dartSkins'
 import { fireConfetti, vibrate } from '@/lib/effects'
 import { type Egg, eggFor, standing } from '@/lib/eggs'
-import { findUnlocks } from '@/lib/findUnlocks'
 import {
   otherSide,
   PLAYERS_PER_MATCH,
@@ -61,6 +63,7 @@ import { IN_PROGRESS_KEY } from '@/lib/matchInProgress'
 import { playerFigures } from '@/lib/playerFigures'
 import { POWER_BY_ID, type PowerEvent } from '@/lib/powers'
 import { FLIGHT_MS } from '@/lib/realBoard'
+import { BARE, gearOf, givenTo, type Outfit, titleOf, unclaimed, wallOf } from '@/lib/rewards'
 import { type Dart, dartLabel, dartValue, PERFECT_VOLLEY, sessionTotal } from '@/lib/scoring'
 import { signatureUrl } from '@/lib/signatures'
 import {
@@ -74,8 +77,9 @@ import {
   thock,
 } from '@/lib/sound'
 import { flopLine, volleyComment } from '@/lib/trashTalk'
-import { lineUp } from '@/lib/unlocks'
-import { type GameMode, monthKey, type PlayerRow } from '@/lib/useLeague'
+import { badgesOf, lineUp, type PlayerRecord, unlockedBy } from '@/lib/unlocks'
+import { type Award, type GameMode, monthKey, type PlayerRow } from '@/lib/useLeague'
+import { useMatchCareers } from '@/lib/useMatchCareers'
 import { type RecapLine, type Verdict, verdictOf } from '@/lib/verdict'
 
 /** Nom d'annonce : le surnom s'il existe, sinon le prénom. */
@@ -130,6 +134,15 @@ const UNLOCKS_MAX_MS = 5000
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
+/** Ce qu'une partie enregistrée rapporte, à montrer avant de passer à la suite. */
+interface Spoils {
+  honours: Honour[]
+  loots: Loot[]
+  /** Trophées gagnés que la cérémonie ne montre pas. */
+  more: number
+  then: AfterSave
+}
+
 /** Une fois la partie enregistrée : quitter l'écran de jeu, ou relancer la même. */
 type AfterSave = 'leave' | 'rematch'
 
@@ -181,7 +194,7 @@ export default function TirerPage() {
   const router = useRouter()
   const toast = useToast()
   const ask = useDialog()
-  const { players, stats, punchlines, loading, error, configured, saveSessions } =
+  const { players, stats, punchlines, loading, error, configured, saveSessions, award } =
     useLeagueContext()
   const { publish, stop: stopLive } = useLiveMatchPublisher()
 
@@ -249,10 +262,9 @@ export default function TirerPage() {
   /** L'enregistrement en cours est suivi d'une revanche. */
   const [pendingRematch, setPendingRematch] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
-  /** Les trophées que la partie enregistrée vient de débloquer, et ce qui vient après eux. */
-  const [honours, setHonours] = useState<{ list: Honour[]; more: number; then: AfterSave } | null>(
-    null,
-  )
+  /** Ce que la partie enregistrée a rapporté : les médailles, puis le butin de chacun. */
+  const [spoils, setSpoils] = useState<Spoils | null>(null)
+  const { careers, wait: careersOf } = useMatchCareers(match, view?.finished ?? false)
   const [moment, setMoment] = useState<Moment | null>(null)
   const [wink, setWink] = useState<Wink | null>(null)
   /** Le sacre ne se joue qu'après un coup tiré ici, pas au retour sur une partie déjà finie. */
@@ -361,6 +373,11 @@ export default function TirerPage() {
   const nameAt = (rank: number) => playerAt(rank)?.name ?? '?'
   const teamRoster = (side: Side) => teamPlayers(side).map(nameAt).join(' & ')
   const skins = lineup.map((_, i) => skinOf(playerAt(i), i))
+  const gears = lineup.map((_, i) => gearOf(playerAt(i)))
+  const outfits = skins.map((skin, i): Outfit => {
+    const { board, impact } = gears[i]
+    return { skin, board, impact }
+  })
   const rival = match?.ghost ?? null
   const ghostSkin =
     rival &&
@@ -675,20 +692,70 @@ export default function TirerPage() {
     }
     localStorage.removeItem(IN_PROGRESS_KEY)
     // Un trophée manqué à l'écran reste dans la vitrine : la suite n'attend pas le réseau.
-    const unlocks = await Promise.race([
-      findUnlocks(match, match.order).catch(() => []),
-      wait(UNLOCKS_MAX_MS).then(() => []),
+    const records = await Promise.race([
+      careersOf(match).catch(() => []),
+      wait(UNLOCKS_MAX_MS).then((): PlayerRecord[] => []),
     ])
+    const unlocks = records.flatMap((record) =>
+      unlockedBy(match, record).map((badge) => ({ playerId: record.playerId, badge })),
+    )
     setSaving(false)
-    const list = lineUp(unlocks).flatMap(({ playerId, badge }): Honour[] => {
+    const honours = lineUp(unlocks).flatMap(({ playerId, badge }): Honour[] => {
       const player = players.find((p) => p.id === playerId)
       if (!player) return []
       const skin = skinOf(player, match.order.indexOf(playerId))
       return [{ playerId, name: player.name, skin, badge }]
     })
-    const more = unlocks.length - list.length
-    if (list.length > 0) setHonours({ list, more, then })
+    const loots = share(match, records, honours)
+    const more = unlocks.length - honours.length
+    if (honours.length + loots.length > 0) setSpoils({ honours, loots, more, then })
     else leave(match, then)
+  }
+
+  /**
+   * Remet à chacun les récompenses que sa collection vient d'ouvrir, et rend ce
+   * qu'il y a à montrer. Au tout premier passage, c'est le rattrapage : tout ce
+   * que ses anciens trophées lui valaient déjà.
+   */
+  function share(match: MatchInProgress, records: PlayerRecord[], honours: Honour[]): Loot[] {
+    const awards: Award[] = []
+    let plaques = wallOf(players).length
+    const loots = records.flatMap((record): Loot[] => {
+      const player = players.find(({ id }) => id === record.playerId)
+      // La colonne n'existe qu'une fois la migration v16 passée.
+      if (!player || !('rewards' in player)) return []
+      const own: Collection = collectionOf(badgesOf(record))
+      const given = givenTo(player)
+      const won = unclaimed(own, given)
+      const legend = own.percent >= 100 && !player.legend_at
+      if (won.length === 0 && !legend) return []
+      awards.push({
+        playerId: player.id,
+        rewards: [...given, ...won.map(({ key }) => key)],
+        legend,
+      })
+      // Un lot déjà annoncé avec sa médaille ne se répète pas.
+      const announced = new Set(
+        honours.filter(({ playerId }) => playerId === player.id).map(({ badge }) => badge.id),
+      )
+      const rewards = won.filter(({ by }) => !('badge' in by && announced.has(by.badge)))
+      if (rewards.length === 0 && !legend) return []
+      if (legend) plaques += 1
+      return [
+        {
+          playerId: player.id,
+          name: player.name,
+          skin: skinOf(player, match.order.indexOf(player.id)),
+          rewards,
+          percent: own.percent,
+          catchUp: player.rewards === null,
+          plaque: legend ? plaques : null,
+        },
+      ]
+    })
+    // Sans réseau, rien n'est perdu : la prochaine partie les remettra.
+    if (awards.length > 0) void award(awards)
+    return loots
   }
 
   /** La partie est enregistrée et fêtée : on relance, ou on va voir le classement. */
@@ -698,7 +765,7 @@ export default function TirerPage() {
       more > 0
         ? `, et ${more} autre${more > 1 ? 's' : ''} trophée${more > 1 ? 's' : ''} en vitrine`
         : ''
-    setHonours(null)
+    setSpoils(null)
     closeMatch()
     if (then === 'rematch') {
       toast(`Partie enregistrée${extra} — revanche !`, 'success')
@@ -714,10 +781,19 @@ export default function TirerPage() {
     router.push(tournament ? '/tournois' : ranked ? '/' : '/historique')
   }
 
-  if (honours !== null && match !== null) {
-    return (
-      <Unlocks honours={honours.list} onDone={() => leave(match, honours.then, honours.more)} />
-    )
+  if (spoils !== null && match !== null) {
+    const { honours, loots, more, then } = spoils
+    if (honours.length > 0) {
+      return (
+        <Unlocks
+          honours={honours}
+          onDone={() =>
+            loots.length > 0 ? setSpoils({ ...spoils, honours: [] }) : leave(match, then, more)
+          }
+        />
+      )
+    }
+    return <Butin loots={loots} onDone={() => leave(match, then, more)} />
   }
 
   const entree = entrance !== null && view !== null && (
@@ -725,7 +801,9 @@ export default function TirerPage() {
       key={entrance.player.id}
       name={entrance.player.name}
       nickname={entrance.player.nickname}
+      title={titleOf(entrance.player)}
       skin={skinOf(entrance.player, entrance.rank)}
+      gear={gearOf(entrance.player)}
       game={view.label}
       figures={playerFigures(stats, entrance.player.id)}
       birthday={isBirthday(entrance.player.birthday, new Date())}
@@ -1033,6 +1111,7 @@ export default function TirerPage() {
               playerId: GHOST_ID,
               rank: GHOST_RANK,
               skin: ghostSkin,
+              gear: BARE,
               name,
               people: [name],
               score: result,
@@ -1048,6 +1127,7 @@ export default function TirerPage() {
               playerId: `equipe-${side}`,
               rank: side,
               skin: stockSkin(side),
+              gear: ranks.map((rank) => gears[rank]).find(({ crown }) => crown) ?? BARE,
               name: `${SIDE_LABEL[side]} — ${people.join(' & ')}`,
               people,
               score: result,
@@ -1062,6 +1142,7 @@ export default function TirerPage() {
             playerId,
             rank,
             skin: skins[rank],
+            gear: gears[rank],
             name: people[0],
             people,
             score: result,
@@ -1166,6 +1247,12 @@ export default function TirerPage() {
             </div>
           </section>
         )}
+        {careers && (
+          <NearestTrophies
+            careers={careers}
+            nameOf={(id) => players.find((p) => p.id === id)?.name ?? '?'}
+          />
+        )}
         {saveError && (
           <p className="notice notice--error" role="alert">
             L’enregistrement a échoué : {saveError}
@@ -1205,7 +1292,8 @@ export default function TirerPage() {
         <TurnGameScorer
           view={view}
           names={match.order.map((_, i) => nameAt(i))}
-          skins={skins}
+          outfits={outfits}
+          gears={gears}
           onThrow={throwDart}
           onUndo={undo}
           onAbandon={() => void abandon()}
@@ -1556,7 +1644,8 @@ export default function TirerPage() {
           volley={view.slots}
           lastVolley={view.lastVolley}
           thrower={view.thrower}
-          skins={skins}
+          outfits={outfits}
+          gears={gears}
           ghost={
             view.ghost &&
             ghostSkin && {

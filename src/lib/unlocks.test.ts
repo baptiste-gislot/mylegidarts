@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Badge } from './badges'
 import type { PlayedGame } from './career'
 import type { Dart } from './scoring'
-import { lineUp, type PlayerRecord, unlockedBy } from './unlocks'
+import { lineUp, type PlayerRecord, unlockedBy, withMatch } from './unlocks'
 
 const dart = (sector: number, mult: Dart['mult'] = 1): Dart => ({ sector, mult })
 const totalOf = (darts: Dart[]) => darts.reduce((sum, d) => sum + d.sector * d.mult, 0)
@@ -25,7 +25,6 @@ function challenge(player: string, match: string, day: number, darts: Dart[]): P
 const record = (games: PlayedGame[], rest: Partial<PlayerRecord> = {}): PlayerRecord => ({
   playerId: 'moi',
   games,
-  duels: [],
   tournaments: [],
   ...rest,
 })
@@ -55,13 +54,16 @@ describe('unlockedBy', () => {
     expect(ids(unlockedBy(solo('m8'), record(games.slice(0, 9))))).not.toContain('regular')
   })
 
-  it('retire la partie du bilan des duels, qui la compte déjà', () => {
-    const games = [challenge('moi', 'm1', 1, [dart(20)]), challenge('lui', 'm1', 1, [])]
-    const duel = { player_id: 'moi', opponent_id: 'lui', played: 10, wins: 10, losses: 0 }
-    const unlocked = (wins: number) =>
-      ids(unlockedBy(solo('m1'), record(games, { duels: [{ ...duel, played: wins, wins }] })))
-    expect(unlocked(10)).toEqual(expect.arrayContaining(['duels-10', 'nemesis']))
-    expect(unlocked(11)).not.toContain('nemesis')
+  it('compte les duels jusqu’à cette partie', () => {
+    const won = (i: number) => [
+      challenge('moi', `m${i}`, i + 1, [dart(20)]),
+      challenge('lui', `m${i}`, i + 1, []),
+    ]
+    const games = Array.from({ length: 11 }, (_, i) => won(i)).flat()
+    expect(ids(unlockedBy(solo('m9'), record(games.slice(0, 20))))).toEqual(
+      expect.arrayContaining(['duels-10', 'nemesis']),
+    )
+    expect(ids(unlockedBy(solo('m10'), record(games)))).not.toContain('nemesis')
   })
 
   it('annonce l’entrée en tournoi à la première rencontre seulement', () => {
@@ -92,6 +94,28 @@ describe('unlockedBy', () => {
     expect(ids(unlockedBy({ id: 'm2', tournament: { id: 't', slot: 'b' } }, second))).not.toContain(
       'tournament-in',
     )
+  })
+})
+
+describe('withMatch', () => {
+  const played = [challenge('moi', 'm2', 2, [dart(25, 2)]), challenge('lui', 'm2', 2, [])]
+
+  it('ajoute la partie à la carrière', () => {
+    const before = record([challenge('moi', 'm1', 1, [])])
+    const after = withMatch(solo('m2'), before, played)
+    expect(after.games).toHaveLength(3)
+    expect(ids(unlockedBy(solo('m2'), after))).toContain('bull')
+  })
+
+  it('ne la compte pas deux fois si la base l’a déjà rendue', () => {
+    expect(withMatch(solo('m2'), record(played), played).games).toHaveLength(2)
+  })
+
+  it('l’inscrit au tournoi dont elle joue la rencontre', () => {
+    const def = { id: 't', mode: 'volees' as const, pools: [], forfeits: [], tiebreaks: {} }
+    const match = { id: 'm2', tournament: { id: 't', slot: 'a' } }
+    const after = withMatch(match, record([], { tournaments: [{ def, sessions: [] }] }), played)
+    expect(after.tournaments[0].sessions.map((s) => s.tournament_slot)).toEqual(['a', 'a'])
   })
 })
 
