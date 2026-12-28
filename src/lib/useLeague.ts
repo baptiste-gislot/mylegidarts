@@ -1,16 +1,15 @@
 'use client'
 
-import type { RealtimeChannel } from '@supabase/supabase-js'
-import { useCallback, useEffect, useRef, useState } from 'react'
 import type { DartSkin } from './dartSkins'
-import { countGames, fetchAll } from './fetchAll'
+import { countGames, fetchAll, unwrap } from './fetchAll'
 import type { SessionFletanque } from './fletanque'
 import type { TurnGameId } from './gameCatalog'
 import type { SessionPowers } from './powers'
-import { channelHealthy, onReconnectHints, useWatchdog } from './realtimeHealth'
 import type { Dart } from './scoring'
 import { removeSignatureFile, uploadSignature } from './signatures'
 import { supabase } from './supabaseClient'
+import { BlockingError } from './sync/liveQuery'
+import { useLiveQuery } from './sync/useLiveQuery'
 import type { Punchline } from './trashTalk'
 
 const SNAPSHOT_KEY = 'mylegidarts-cache-v5'
@@ -144,6 +143,63 @@ function deleteErrorMessage(message: string): string {
   return message.includes('code invalide') ? 'Code de suppression incorrect.' : message
 }
 
+/** Ce que toute l'app partage, lu d'un bloc. */
+type League = Pick<LeagueData, 'players' | 'stats' | 'gameCounts' | 'punchlines'>
+
+/** Codes d'une table absente, selon que PostgREST ou Postgres s'en aperçoit. */
+const MISSING_TABLE = ['PGRST205', '42P01']
+
+async function loadLeague(): Promise<League> {
+  const client = supabase!
+  const [players, stats, sessions, punchlines, schema] = await Promise.all([
+    client.from('players').select('*').order('name'),
+    client.from('player_month_stats').select('*'),
+    fetchAll<{ player_id: string }>((from, to) =>
+      client.from('sessions').select('player_id').order('id').range(from, to),
+    ),
+    client.from('punchlines').select('*').order('created_at'),
+    client.from('schema_version').select('version').eq('id', 1).maybeSingle(),
+  ])
+  // Garde-fou : base pas migrée → message clair plutôt qu'erreurs cryptiques.
+  // Une panne de réseau, elle, reste une erreur ordinaire.
+  const unversioned = schema.error !== null && MISSING_TABLE.includes(schema.error.code)
+  if (!unversioned) unwrap(schema)
+  if ((schema.data?.version ?? 0) < EXPECTED_SCHEMA_VERSION)
+    throw new BlockingError(OUTDATED_MESSAGE)
+  return {
+    players: unwrap(players) as PlayerRow[],
+    stats: unwrap(stats) as PlayerMonthStats[],
+    gameCounts: countGames(unwrap(sessions)),
+    punchlines: unwrap(punchlines) as PunchlineRow[],
+  }
+}
+
+/** Dernier instantané de la ligue, pour un affichage immédiat au lancement. */
+const snapshotCache = {
+  read(): League | null {
+    try {
+      const cached = JSON.parse(localStorage.getItem(SNAPSHOT_KEY) ?? 'null') as League | null
+      return cached &&
+        Array.isArray(cached.players) &&
+        Array.isArray(cached.stats) &&
+        Array.isArray(cached.punchlines)
+        ? { ...cached, gameCounts: cached.gameCounts ?? {} }
+        : null
+    } catch {
+      return null // instantané corrompu : on attend simplement le réseau
+    }
+  },
+  write(league: League) {
+    try {
+      localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(league))
+    } catch {
+      // stockage plein : tant pis pour le cache, l'app fonctionne sans
+    }
+  },
+}
+
+const NO_LEAGUE: League = { players: [], stats: [], gameCounts: {}, punchlines: [] }
+
 /**
  * Données partagées de la ligue : joueurs + agrégats par joueur/mois.
  * Le détail des sessions (fléchettes) n'est jamais chargé ici — les pages
@@ -151,158 +207,17 @@ function deleteErrorMessage(message: string): string {
  * via les hooks de useSessions.ts.
  */
 export function useLeague(): LeagueData {
-  const [players, setPlayers] = useState<PlayerRow[]>([])
-  const [stats, setStats] = useState<PlayerMonthStats[]>([])
-  const [gameCounts, setGameCounts] = useState<Record<string, number>>({})
-  const [punchlines, setPunchlines] = useState<PunchlineRow[]>([])
-  const [loading, setLoading] = useState(supabase !== null)
-  const [error, setError] = useState<string | null>(null)
-  const hasDataRef = useRef(false)
-
-  const refetch = useCallback(async () => {
-    if (!supabase) return
-    const client = supabase
-    const [playersRes, statsRes, sessionsRes, punchlinesRes, versionRes] = await Promise.all([
-      supabase.from('players').select('*').order('name'),
-      supabase.from('player_month_stats').select('*'),
-      fetchAll<{ player_id: string }>((from, to) =>
-        client.from('sessions').select('player_id').order('id').range(from, to),
-      ),
-      supabase.from('punchlines').select('*').order('created_at'),
-      supabase.from('schema_version').select('version').eq('id', 1).maybeSingle(),
-    ])
-    // Garde-fou : base pas migrée → message clair plutôt qu'erreurs cryptiques.
-    const version = versionRes.data?.version ?? 0
-    if (versionRes.error || version < EXPECTED_SCHEMA_VERSION) {
-      setError(OUTDATED_MESSAGE)
-      setLoading(false)
-      return
-    }
-    if (playersRes.error || statsRes.error || sessionsRes.error || punchlinesRes.error) {
-      // Avec des données (fraîches ou en cache) déjà affichées, un échec de
-      // rafraîchissement reste silencieux : mieux vaut du légèrement périmé
-      // qu'un écran d'erreur.
-      if (!hasDataRef.current) {
-        setError(
-          playersRes.error?.message ??
-            statsRes.error?.message ??
-            sessionsRes.error ??
-            punchlinesRes.error!.message,
-        )
-      }
-    } else {
-      hasDataRef.current = true
-      const nextPlayers = playersRes.data as PlayerRow[]
-      const nextStats = statsRes.data as PlayerMonthStats[]
-      const nextPunchlines = punchlinesRes.data as PunchlineRow[]
-      const nextGameCounts = countGames(sessionsRes.data)
-      setPlayers(nextPlayers)
-      setStats(nextStats)
-      setGameCounts(nextGameCounts)
-      setPunchlines(nextPunchlines)
-      setError(null)
-      try {
-        localStorage.setItem(
-          SNAPSHOT_KEY,
-          JSON.stringify({
-            players: nextPlayers,
-            stats: nextStats,
-            gameCounts: nextGameCounts,
-            punchlines: nextPunchlines,
-          }),
-        )
-      } catch {
-        // stockage plein : tant pis pour le cache, l'app fonctionne sans
-      }
-    }
-    setLoading(false)
-  }, [])
-
-  useEffect(() => {
-    if (!supabase) return
-    // Affichage immédiat depuis le dernier instantané local (stale-while-revalidate).
-    try {
-      const raw = localStorage.getItem(SNAPSHOT_KEY)
-      if (raw) {
-        const cached = JSON.parse(raw) as {
-          players: PlayerRow[]
-          stats: PlayerMonthStats[]
-          gameCounts?: Record<string, number>
-          punchlines: PunchlineRow[]
-        }
-        if (
-          Array.isArray(cached.players) &&
-          Array.isArray(cached.stats) &&
-          Array.isArray(cached.punchlines)
-        ) {
-          hasDataRef.current = true
-          setPlayers(cached.players)
-          setStats(cached.stats)
-          setGameCounts(cached.gameCounts ?? {})
-          setPunchlines(cached.punchlines)
-          setLoading(false)
-        }
-      }
-    } catch {
-      // instantané corrompu : on attend simplement le réseau
-    }
-  }, [])
-
-  // Fiabilité du canal de notifications : un canal mort laisserait un
-  // classement silencieusement périmé. À chaque reconstruction (époque),
-  // refetch pour rattraper les changements manqués pendant la coupure.
-  const [epoch, setEpoch] = useState(0)
-  const channelRef = useRef<RealtimeChannel | null>(null)
-  const revive = useCallback(() => {
-    void refetch()
-    setEpoch((e) => e + 1)
-  }, [refetch])
-
-  useEffect(() => onReconnectHints(revive), [revive])
-
-  const watchdogCheck = useCallback(() => {
-    if (!supabase) return
-    if (!channelHealthy(channelRef.current)) revive()
-  }, [revive])
-  useWatchdog(watchdogCheck)
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: epoch reconstruit le canal après une coupure
-  useEffect(() => {
-    if (!supabase) return
-    let alive = true
-    void refetch()
-    const channel = supabase
-      .channel('league-changes')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'players' },
-        () => void refetch(),
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'sessions' },
-        () => void refetch(),
-      )
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'punchlines' },
-        () => void refetch(),
-      )
-      .subscribe((status) => {
-        if (!alive) return
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          setTimeout(() => {
-            if (alive) setEpoch((e) => e + 1)
-          }, 3_000)
-        }
-      })
-    channelRef.current = channel
-    return () => {
-      alive = false
-      if (channelRef.current === channel) channelRef.current = null
-      void supabase?.removeChannel(channel)
-    }
-  }, [refetch, epoch])
+  const {
+    data,
+    error,
+    reload: refetch,
+  } = useLiveQuery('ligue', {
+    tables: ['players', 'sessions', 'punchlines'],
+    load: loadLeague,
+    cache: snapshotCache,
+  })
+  const loading = supabase !== null && data === null && error === null
+  const league = data ?? NO_LEAGUE
 
   async function addPlayer(name: string): Promise<string | null> {
     if (!supabase) return 'Supabase n’est pas configuré.'
@@ -318,7 +233,7 @@ export function useLeague(): LeagueData {
 
   async function removePlayer(playerId: string, code: string): Promise<string | null> {
     if (!supabase) return 'Supabase n’est pas configuré.'
-    const signaturePath = players.find((p) => p.id === playerId)?.signature_path ?? null
+    const signaturePath = league.players.find((p) => p.id === playerId)?.signature_path ?? null
     const { error: err } = await supabase.rpc('delete_player', { pid: playerId, code })
     if (err) return deleteErrorMessage(err.message)
     // Le joueur parti, sa signature sonore n'a plus de raison d'encombrer le bucket.
@@ -357,7 +272,7 @@ export function useLeague(): LeagueData {
   /** Dépose (file) ou retire (null) la signature sonore d'un joueur. */
   async function setSignature(playerId: string, file: File | null): Promise<string | null> {
     if (!supabase) return 'Supabase n’est pas configuré.'
-    const previous = players.find((p) => p.id === playerId)?.signature_path ?? null
+    const previous = league.players.find((p) => p.id === playerId)?.signature_path ?? null
     let path: string | null = null
     if (file !== null) {
       const uploaded = await uploadSignature(playerId, file)
@@ -466,10 +381,7 @@ export function useLeague(): LeagueData {
   }
 
   return {
-    players,
-    stats,
-    gameCounts,
-    punchlines,
+    ...league,
     loading,
     error,
     configured: supabase !== null,

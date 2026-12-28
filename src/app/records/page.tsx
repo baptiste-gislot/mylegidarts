@@ -25,9 +25,9 @@ export default function RecordsPage() {
   const { rows, error: rowsError } = useAllSessionStats()
 
   if (!configured) return <SetupNotice />
-  if (loading || rows === null) return <p className="empty">Chargement des records…</p>
   if (error || rowsError)
     return <p className="notice notice--error">Erreur : {error ?? rowsError}</p>
+  if (loading || rows === null) return <p className="empty">Chargement des records…</p>
 
   const records = computeRecords(rows, stats, gameCounts)
   const name = (id: string) => players.find((p) => p.id === id)?.name ?? 'Joueur supprimé'

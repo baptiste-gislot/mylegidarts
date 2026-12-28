@@ -118,6 +118,7 @@ grant update (forfeits, tiebreaks) on public.tournaments to anon, authenticated;
 alter publication supabase_realtime add table public.players;
 alter publication supabase_realtime add table public.sessions;
 alter publication supabase_realtime add table public.punchlines;
+alter publication supabase_realtime add table public.tournaments;
 
 -- Semis du répertoire d'origine de l'annonceur. Idempotent : une ligne déjà
 -- présente (même famille, même texte) n'est pas resemée. Chaque ligne reste
@@ -218,8 +219,8 @@ create table if not exists public.schema_version (
 );
 alter table public.schema_version enable row level security;
 create policy "version open read" on public.schema_version for select using (true);
-insert into public.schema_version (id, version) values (1, 14)
-on conflict (id) do update set version = 12;
+insert into public.schema_version (id, version) values (1, 15)
+on conflict (id) do update set version = greatest(schema_version.version, 15);
 
 -- ---------- Signatures sonores (storage) ----------
 -- Bucket public : le MP3 de chaque joueur se lit par URL directe.

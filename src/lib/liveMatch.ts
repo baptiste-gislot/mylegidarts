@@ -3,8 +3,9 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { LiveSummary } from './match/inProgress'
-import { channelHealthy, onReconnectHints, useWatchdog } from './realtimeHealth'
 import { supabase } from './supabaseClient'
+import { keepAlive, WATCHDOG_INTERVAL_MS } from './sync/keepAlive'
+import { channelHealthy, onReconnectHints, openLink } from './sync/supabaseFeed'
 
 /** Une partie en cours, diffusée via Supabase Realtime Presence, prête à afficher. */
 export interface LiveMatch extends LiveSummary {
@@ -122,7 +123,10 @@ export function useLiveMatchPublisher() {
   }, [discard, ensureChannel, trackOn])
 
   useEffect(() => onReconnectHints(heal), [heal])
-  useWatchdog(heal)
+  useEffect(() => {
+    const watchdog = setInterval(heal, WATCHDOG_INTERVAL_MS)
+    return () => clearInterval(watchdog)
+  }, [heal])
 
   const stop = useCallback(() => {
     const channel = channelRef.current
@@ -146,74 +150,49 @@ export function useLiveMatchPublisher() {
   return { publish, stop }
 }
 
+/** Les parties diffusées, de la plus ancienne à la plus récente, une ligne par partie. */
+export function freshestMatches(metas: Partial<LiveMatch>[]): LiveMatch[] {
+  // Presence peut laisser plusieurs états empilés pour une même partie
+  // (un par track/reconnexion) : on ne garde que le plus récent par id.
+  const freshest = new Map<string, LiveMatch>()
+  for (const { id, startedAt, updatedAt, finished, round, rows } of metas) {
+    // Un tireur resté sur une ancienne version diffuse un autre format.
+    if (!id || !startedAt || !Array.isArray(rows)) continue
+    const match: LiveMatch = {
+      id,
+      startedAt,
+      updatedAt: updatedAt ?? startedAt,
+      finished: finished ?? false,
+      round: round ?? '',
+      rows,
+    }
+    const known = freshest.get(id)
+    if (!known || match.updatedAt >= known.updatedAt) freshest.set(id, match)
+  }
+  return [...freshest.values()].sort((a, b) => a.startedAt.localeCompare(b.startedAt))
+}
+
 /**
  * Côté spectateurs : la liste des parties en cours, mise à jour en direct.
- * Un canal en erreur, gelé ou orphelin est reconstruit (signaux de réveil,
- * statuts d'erreur, chien de garde) : un canal neuf force une
- * resynchronisation complète de la présence — jamais de direct figé.
+ * Un canal neuf resynchronise toute la présence : jamais de direct figé.
  */
 export function useLiveMatches(): LiveMatch[] {
   const [matches, setMatches] = useState<LiveMatch[]>([])
-  // Incrémenté pour reconstruire le canal : chaque époque = un canal neuf.
-  const [epoch, setEpoch] = useState(0)
-  const channelRef = useRef<RealtimeChannel | null>(null)
 
-  const resync = useCallback(() => setEpoch((e) => e + 1), [])
-
-  useEffect(() => onReconnectHints(resync), [resync])
-
-  const watchdogCheck = useCallback(() => {
-    if (!supabase) return
-    if (!channelHealthy(channelRef.current)) resync()
-  }, [resync])
-  useWatchdog(watchdogCheck)
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: epoch reconstruit le canal après une coupure
   useEffect(() => {
     if (!supabase) return
-    let alive = true
-    const spectator = supabase.channel(CHANNEL)
-    channelRef.current = spectator
-
-    spectator
-      .on('presence', { event: 'sync' }, () => {
-        const state = spectator.presenceState<LiveMatch>()
-        // Presence peut laisser plusieurs états empilés pour une même partie
-        // (un par track/reconnexion) : on ne garde que le plus récent par id.
-        const freshest = new Map<string, LiveMatch>()
-        for (const meta of Object.values(state).flat()) {
-          // Un tireur resté sur une ancienne version diffuse un autre format.
-          if (typeof meta.id !== 'string' || !Array.isArray(meta.rows)) continue
-          const match: LiveMatch = {
-            id: meta.id,
-            startedAt: meta.startedAt,
-            updatedAt: meta.updatedAt ?? meta.startedAt,
-            finished: meta.finished,
-            round: meta.round,
-            rows: meta.rows,
-          }
-          const known = freshest.get(match.id)
-          if (!known || match.updatedAt >= known.updatedAt) freshest.set(match.id, match)
-        }
-        setMatches([...freshest.values()].sort((a, b) => a.startedAt.localeCompare(b.startedAt)))
-      })
-      .subscribe((status) => {
-        if (!alive) return
-        // Voie rapide avant le chien de garde : un canal irrécupérable est
-        // reconstruit sous 3 s plutôt que d'afficher un direct figé.
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          setTimeout(() => {
-            if (alive) resync()
-          }, 3_000)
-        }
-      })
-
-    return () => {
-      alive = false
-      if (channelRef.current === spectator) channelRef.current = null
-      void supabase?.removeChannel(spectator)
-    }
-  }, [epoch, resync])
+    const client = supabase
+    return keepAlive({
+      onWake: onReconnectHints,
+      open: (lost) => {
+        const channel = client.channel(CHANNEL)
+        channel.on('presence', { event: 'sync' }, () => {
+          setMatches(freshestMatches(Object.values(channel.presenceState<LiveMatch>()).flat()))
+        })
+        return openLink(channel, lost)
+      },
+    })
+  }, [])
 
   return matches
 }

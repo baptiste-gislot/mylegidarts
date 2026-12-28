@@ -1,18 +1,7 @@
-// Boîte à outils de fiabilité pour les canaux Supabase Realtime.
-//
-// Trois mécanismes complémentaires, du plus réactif au plus infaillible :
-// 1. les « signaux de réveil » (retour au premier plan, réseau) déclenchent
-//    une vérification immédiate ;
-// 2. les statuts d'erreur des canaux déclenchent une reconstruction ciblée ;
-// 3. un chien de garde périodique rattrape tous les cas que 1 et 2 ratent
-//    (timers gelés par iOS, callbacks perdus, socket zombie).
-
 import type { RealtimeChannel } from '@supabase/supabase-js'
-import { useEffect } from 'react'
-import { supabase } from './supabaseClient'
-
-/** Fréquence du chien de garde : la reprise sans interaction est garantie sous ce délai. */
-export const WATCHDOG_INTERVAL_MS = 15_000
+import { supabase } from '../supabaseClient'
+import type { Link } from './keepAlive'
+import type { Feed } from './liveQuery'
 
 /**
  * Appelle `callback` quand l'onglet « revient à la vie » : retour au premier
@@ -48,13 +37,31 @@ export function channelHealthy(channel: RealtimeChannel | null): boolean {
   return supabase.realtime.isConnected() && channel.state === 'joined'
 }
 
+/** Ouvre un canal déjà garni de ses écoutes. */
+export function openLink(channel: RealtimeChannel, lost: () => void): Link {
+  channel.subscribe((status) => {
+    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') lost()
+  })
+  return {
+    healthy: () => channelHealthy(channel),
+    close: () => void supabase?.removeChannel(channel),
+  }
+}
+
 /**
- * Chien de garde : exécute `check` à intervalle régulier tant que le
- * composant est monté. `check` doit être stable (useCallback).
+ * Numérote les canaux : deux écrans peuvent écouter la même table en même
+ * temps, et supabase-js lève une erreur si deux abonnés partagent un nom.
  */
-export function useWatchdog(check: () => void): void {
-  useEffect(() => {
-    const id = setInterval(check, WATCHDOG_INTERVAL_MS)
-    return () => clearInterval(id)
-  }, [check])
+let channelCount = 0
+
+export const supabaseFeed: Feed = {
+  watch: (tables, { change, lost }) => {
+    if (!supabase) throw new Error('Supabase n’est pas configuré.')
+    const channel = supabase.channel(`${tables.join('+')}-${++channelCount}`)
+    for (const table of tables) {
+      channel.on('postgres_changes', { event: '*', schema: 'public', table }, change)
+    }
+    return openLink(channel, lost)
+  },
+  onWake: onReconnectHints,
 }
