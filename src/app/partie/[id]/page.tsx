@@ -26,10 +26,10 @@ export default function PartiePage() {
   const { sessions: matchSessions, error: sessionsError } = useMatchSessions(id)
 
   if (!configured) return <SetupNotice />
-  if (loading || matchSessions === null) return <p className="empty">Chargement de la partie…</p>
   if (error || sessionsError) {
     return <p className="notice notice--error">Erreur : {error ?? sessionsError}</p>
   }
+  if (loading || matchSessions === null) return <p className="empty">Chargement de la partie…</p>
 
   if (matchSessions.length === 0) {
     return (

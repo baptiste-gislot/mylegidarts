@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { SetupNotice } from '@/components/SetupNotice'
 import { useToast } from '@/components/Toaster'
 import { poolName, TournamentBoard } from '@/components/TournamentBoard'
@@ -34,15 +34,13 @@ export default function TournoisPage() {
     updateTournament,
     deleteTournament,
   } = useTournaments()
-  const ids = useMemo(() => (tournaments ?? []).map((t) => t.id), [tournaments])
-  const sessions = useTournamentSessions(ids)
+  const { sessions, error: sessionsError } = useTournamentSessions()
 
   if (!configured) return <SetupNotice />
+  const anyError = error ?? tournamentsError ?? sessionsError
+  if (anyError) return <p className="notice notice--error">Erreur : {anyError}</p>
   if (loading || tournaments === null || sessions === null) {
     return <p className="empty">Chargement des tournois…</p>
-  }
-  if (error || tournamentsError) {
-    return <p className="notice notice--error">Erreur : {error ?? tournamentsError}</p>
   }
 
   const views = new Map<string, TournamentView>(

@@ -12,11 +12,18 @@ import { useTournamentSessions, useTournaments } from '@/lib/useTournaments'
 export default function TournoiPage() {
   const { id } = useParams<{ id: string }>()
   const router = useRouter()
-  const { players, loading, configured } = useLeagueContext()
-  const { tournaments, updateTournament, deleteTournament } = useTournaments()
-  const sessions = useTournamentSessions([id])
+  const { players, loading, error, configured } = useLeagueContext()
+  const {
+    tournaments,
+    error: tournamentsError,
+    updateTournament,
+    deleteTournament,
+  } = useTournaments()
+  const { sessions, error: sessionsError } = useTournamentSessions()
 
   if (!configured) return <SetupNotice />
+  const anyError = error ?? tournamentsError ?? sessionsError
+  if (anyError) return <p className="notice notice--error">Erreur : {anyError}</p>
   if (loading || tournaments === null || sessions === null) {
     return <p className="empty">Chargement du tournoi…</p>
   }
@@ -40,7 +47,10 @@ export default function TournoiPage() {
       </Link>
       <TournamentBoard
         tournament={tournament}
-        view={replayTournament(tournament, sessions)}
+        view={replayTournament(
+          tournament,
+          sessions.filter((s) => s.tournament_id === tournament.id),
+        )}
         players={players}
         onUpdate={(patch) => updateTournament(tournament.id, patch)}
         onDelete={async (code) => {

@@ -103,8 +103,7 @@ function IdleScreen({ throws }: { throws: number }) {
   const { players, stats, gameCounts } = useLeagueContext()
   const { rows } = useAllSessionStats()
   const { tournaments } = useTournaments()
-  const tournamentIds = (tournaments ?? []).slice(0, 1).map((t) => t.id)
-  const tournamentSessions = useTournamentSessions(tournamentIds)
+  const { sessions: tournamentSessions } = useTournamentSessions()
   const [step, setStep] = useState(0)
   const [now, setNow] = useState(() => new Date())
   // Point de départ de la rotation des fiches joueur, tiré une fois par réveil.
@@ -153,7 +152,12 @@ function IdleScreen({ throws }: { throws: number }) {
   // Le tournoi le plus récent, tant qu'il n'a pas de vainqueur : ses prochaines rencontres.
   const latest = tournaments?.[0]
   const tournamentView =
-    latest && tournamentSessions ? replayTournament(latest, tournamentSessions) : null
+    latest && tournamentSessions
+      ? replayTournament(
+          latest,
+          tournamentSessions.filter((s) => s.tournament_id === latest.id),
+        )
+      : null
   const upcoming =
     tournamentView && !tournamentView.finished ? playableRencontres(tournamentView).slice(0, 4) : []
 

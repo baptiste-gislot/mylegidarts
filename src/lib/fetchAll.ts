@@ -21,6 +21,18 @@ export async function fetchAll<T>(
   }
 }
 
+/** Rend les données d'une réponse Supabase, ou lève son erreur. */
+export function unwrap<T>({
+  data,
+  error,
+}: {
+  data: T | null
+  error: { message: string } | string | null
+}): T {
+  if (error) throw new Error(typeof error === 'string' ? error : error.message)
+  return data as T
+}
+
 /** Nombre de parties par joueur, tous jeux confondus : une session = une partie. */
 export function countGames(rows: { player_id: string }[]): Record<string, number> {
   const counts: Record<string, number> = {}
