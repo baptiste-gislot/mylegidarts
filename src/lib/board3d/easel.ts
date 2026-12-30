@@ -174,6 +174,23 @@ export const star = (x: number, y: number, radius: number, tips: number, waist =
     }),
   )
 
+/** Une moitié de silhouette et son reflet, de haut en bas. */
+export const mirrored = (half: readonly (readonly [number, number])[]) =>
+  poly([...half, ...[...half].reverse().map(([x, y]) => [-x, y] as const)])
+
+/** Une ligne souple qui passe par ces points. */
+export function curve(points: readonly (readonly [number, number])[]) {
+  const path = new Path2D()
+  path.moveTo(...points[0])
+  for (let i = 1; i < points.length - 1; i++) {
+    const [x, y] = points[i]
+    const [nextX, nextY] = points[i + 1]
+    const last = i === points.length - 2
+    path.quadraticCurveTo(x, y, last ? nextX : (x + nextX) / 2, last ? nextY : (y + nextY) / 2)
+  }
+  return path
+}
+
 /** Des dés toujours pareils : un motif ne change pas d'une fléchette à l'autre. */
 export function dice(seed: number): () => number {
   let state = seed

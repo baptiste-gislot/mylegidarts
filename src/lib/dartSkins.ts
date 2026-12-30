@@ -80,6 +80,13 @@ export const RARES = [
   { id: 'serpentard', label: 'Serpentard', badge: null, color: '#5fd99a', saga: 'Harry Potter' },
   { id: 'serdaigle', label: 'Serdaigle', badge: null, color: '#86a8ff', saga: 'Harry Potter' },
   { id: 'poufsouffle', label: 'Poufsouffle', badge: null, color: '#ffd23f', saga: 'Harry Potter' },
+  { id: 'jedi', label: 'Jedi', badge: null, color: '#6fbaff', saga: 'Star Wars' },
+  { id: 'sith', label: 'Sith', badge: null, color: '#ff5a55', saga: 'Star Wars' },
+  { id: 'mandalorien', label: 'Mandalorien', badge: null, color: '#c8d2de', saga: 'Star Wars' },
+  { id: 'droide', label: 'Droïde', badge: null, color: '#8fb4f5', saga: 'Star Wars' },
+  { id: 'etalon', label: 'Étalon italien', badge: null, color: '#f0c45a', saga: 'Rocky' },
+  { id: 'gants', label: 'Gants rouges', badge: null, color: '#ff6258', saga: 'Rocky' },
+  { id: 'tigre', label: 'Œil du tigre', badge: null, color: '#ffa23c', saga: 'Rocky' },
   // Aucun trophée ne la donne seul : il faut toute la collection (voir rewards.ts).
   { id: 'diamant', label: 'Diamant', badge: null, color: '#d8f4ff' },
 ] as const satisfies {

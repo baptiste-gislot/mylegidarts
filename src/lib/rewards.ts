@@ -64,6 +64,8 @@ export const BOARDS = [
   reward('espace', 'Espace profond', { shelf: 'secrets' }),
   reward('arrakis', 'Arrakis', 'offert'),
   reward('poudlard', 'Grande Salle', 'offert'),
+  reward('etoile', 'Étoile de la Mort', 'offert'),
+  reward('ring', 'Le ring', 'offert'),
 ]
 export type BoardId = (typeof BOARDS)[number]['id']
 

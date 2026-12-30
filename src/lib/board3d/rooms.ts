@@ -127,6 +127,22 @@ const LOOKS: Record<BoardId, RoomLook> = {
     motes: { move: 'flotte', count: 26, size: 0.04, colors: ['#ffe6a8', '#cfdcff'] },
     flicker: 0.5,
   },
+  etoile: {
+    dusk: '#03040b',
+    lights: { frame: '#0e131f', tube: '#d8e6ff', glow: '#5a9bff', beams: ['#7ab0ff', '#ff6a62'] },
+    key: { color: '#f1f5ff', power: 1 },
+    ambient: 1.3,
+    motes: { move: 'flotte', count: 24, size: 0.04, colors: ['#ffffff', '#a9c8ff'] },
+    flicker: 0.1,
+  },
+  ring: {
+    dusk: '#05060f',
+    lights: { frame: '#12183a', tube: '#fff2d6', glow: '#ffbe6a', beams: ['#ffffff', '#ff5a5a'] },
+    key: { color: '#fff6e8', power: 1.05 },
+    ambient: 1.3,
+    motes: { move: 'flotte', count: 34, size: 0.045, colors: ['#fff3d8', '#cfdcff'] },
+    flicker: 0.1,
+  },
 }
 
 export interface Room extends RoomLook {
@@ -334,10 +350,113 @@ function candles(): Machine {
   }
 }
 
+/** Des éclats de lumière, réunis en un seul rendu ; chacun suit sa propre loi. */
+function sparks(
+  count: number,
+  size: [number, number],
+  colors: string[],
+  draw: (ctx: CanvasRenderingContext2D) => void,
+  place: (i: number, now: number, matrix: THREE.Matrix4) => void,
+): Machine {
+  const texture = image(128, 128, draw)
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  })
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(...size), material, count)
+  mesh.frustumCulled = false
+  for (let i = 0; i < count; i++) mesh.setColorAt(i, new THREE.Color(colors[i % colors.length]))
+  const matrix = new THREE.Matrix4()
+  const group = new THREE.Group()
+  group.add(mesh)
+  return {
+    group,
+    textures: [texture],
+    update: (now, dim) => {
+      for (let i = 0; i < count; i++) {
+        place(i, now, matrix)
+        mesh.setMatrixAt(i, matrix)
+      }
+      mesh.instanceMatrix.needsUpdate = true
+      material.color.setScalar(dim)
+    },
+  }
+}
+
+/** Un hasard qui ne change pas d'une image à l'autre. */
+const chance = (seed: number) => {
+  const wave = Math.sin(seed * 127.1) * 43758.5453
+  return wave - Math.floor(wave)
+}
+
+/** Les tirs de la bataille : les rouges partent de gauche, les verts de droite. */
+const bolts = () =>
+  sparks(
+    10,
+    [0.95, 0.16],
+    ['#ff4a3a', '#4aff6a'],
+    (ctx) => {
+      ctx.filter = 'blur(7px)'
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)'
+      ctx.fillRect(16, 40, 96, 48)
+      ctx.filter = 'none'
+      ctx.fillStyle = '#ffffff'
+      ctx.fillRect(20, 52, 88, 24)
+    },
+    (i, now, matrix) => {
+      const pace = 2.6 + chance(i) * 2.4
+      const clock = now / pace + chance(i + 40)
+      const round = Math.floor(clock)
+      // Le tir traverse vite, puis la ligne reste vide jusqu'au suivant.
+      const run = (clock - round) / 0.32
+      const way = i % 2 ? -1 : 1
+      const slope = (chance(i + round * 7.3) - 0.5) * 0.5
+      const x = way * (run * 20 - 10)
+      const y = (chance(i * 3.7 + round) - 0.5) * 6 + x * slope
+      matrix.makeRotationZ(Math.atan(slope))
+      if (run > 1) matrix.makeScale(0, 0, 0)
+      matrix.setPosition(x, y, -1.55)
+    },
+  )
+
+/** Les flashs des photographes, dans les gradins. */
+const flashes = () =>
+  sparks(
+    12,
+    [0.9, 0.9],
+    ['#ffffff', '#dce8ff'],
+    (ctx) => {
+      const light = ctx.createRadialGradient(64, 64, 0, 64, 64, 62)
+      light.addColorStop(0, 'rgba(255, 255, 255, 1)')
+      light.addColorStop(0.16, 'rgba(255, 255, 255, 0.8)')
+      light.addColorStop(0.4, 'rgba(200, 220, 255, 0.2)')
+      light.addColorStop(1, 'rgba(200, 220, 255, 0)')
+      ctx.fillStyle = light
+      ctx.fillRect(0, 0, 128, 128)
+    },
+    (i, now, matrix) => {
+      const clock = now / (2.2 + chance(i) * 3) + chance(i + 20)
+      const round = Math.floor(clock)
+      const age = (clock - round) / 0.09
+      const size = age < 1 ? (1 - age) * (0.5 + chance(i + round) * 0.6) : 0
+      const side = i % 2 ? 1 : -1
+      matrix.makeScale(size, size, 1)
+      matrix.setPosition(
+        side * (3 + chance(i + round * 1.7) * 6.4),
+        0.5 - chance(i + round * 2.9) * 2.4,
+        -1.55,
+      )
+    },
+  )
+
 /** Ce qui bouge pour de vrai dans une salle. */
 const MACHINES: Partial<Record<BoardId, () => Machine>> = {
   horlogerie: movement,
   poudlard: candles,
+  etoile: bolts,
+  ring: flashes,
 }
 
 export function buildRoom(id: BoardId): Room {
