@@ -1,11 +1,13 @@
 import type { Rare } from '@/lib/dartSkins'
 import {
   type Art,
+  curve,
   dice,
   disc,
   type Easel,
   HEIGHT,
   type Ink,
+  mirrored,
   oval,
   poly,
   rect,
@@ -14,27 +16,8 @@ import {
   wholeFace,
 } from './easel'
 
-type Point = readonly [number, number]
-
 /** Le cœur de l'ailette, où se pose chaque emblème. */
 const [CX, CY] = [116, 284]
-
-/** Une moitié de silhouette et son reflet, de haut en bas. */
-const mirrored = (half: readonly Point[]) =>
-  poly([...half, ...[...half].reverse().map(([x, y]) => [-x, y] as const)])
-
-/** Une ligne souple qui passe par ces points. */
-function curve(points: readonly Point[]) {
-  const path = new Path2D()
-  path.moveTo(...points[0])
-  for (let i = 1; i < points.length - 1; i++) {
-    const [x, y] = points[i]
-    const [nextX, nextY] = points[i + 1]
-    const last = i === points.length - 2
-    path.quadraticCurveTo(x, y, last ? nextX : (x + nextX) / 2, last ? nextY : (y + nextY) / 2)
-  }
-  return path
-}
 
 /** Une écharpe tricotée : de larges bandes, et les mailles en relief. */
 function scarf(easel: Easel, main: string, band: string) {
@@ -351,7 +334,7 @@ export const SAGA_ART = {
   serpentard: (easel) => {
     scarf(easel, '#0c4a2e', '#c3ccd4')
     crest(easel, ['#15804c', '#063320'], '#dfe6ee', () => {
-      const body: Point[] = [
+      const body: [number, number][] = [
         [-44, 46],
         [2, 76],
         [62, 46],

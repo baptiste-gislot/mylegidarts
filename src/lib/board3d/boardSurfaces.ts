@@ -284,6 +284,56 @@ const FRIEZES: Record<Frieze, (ctx: Ctx) => void> = {
       }
     })
   },
+  panneaux: (ctx) => {
+    const roll = dice(83)
+    circle(ctx, INNER, 1.4)
+    circle(ctx, OUTER, 1.8)
+    // Une coque de blindage, plaque après plaque.
+    const depth = (OUTER - INNER - 4) / 5
+    for (let ring = 0; ring < 5; ring++) {
+      const r = INNER + 2 + (ring + 0.5) * depth
+      for (let a = 0; a < TAU; ) {
+        const span = 0.03 + roll() ** 2 * 0.5
+        ctx.globalAlpha = 0.12 + roll() * 0.24
+        ctx.lineWidth = depth - 1.2
+        ctx.lineCap = 'butt'
+        ctx.beginPath()
+        ctx.arc(0, 0, r, a, Math.min(TAU, a + span - 0.008))
+        ctx.stroke()
+        a += span
+      }
+    }
+  },
+  cordes: (ctx) => {
+    // Trois cordes torsadées, et une étoile entre les numéros.
+    for (const r of [INNER + 2, OUTER - 7, OUTER - 1]) {
+      circle(ctx, r, 2.2)
+    }
+    ctx.lineWidth = 0.7
+    ctx.globalAlpha = 0.7
+    around(ctx, 180, OUTER - 4, () => {
+      ctx.beginPath()
+      ctx.moveTo(-2, 2)
+      ctx.lineTo(2, -2)
+      ctx.stroke()
+    })
+    ctx.globalAlpha = 1
+    around(
+      ctx,
+      20,
+      196,
+      () => {
+        ctx.beginPath()
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * TAU - Math.PI / 2
+          const r = i % 2 ? 2.5 : 6
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+        }
+        ctx.fill()
+      },
+      BETWEEN,
+    )
+  },
 }
 
 /** La frise d'une couronne, sur fond transparent, posée sous les numéros. */

@@ -58,7 +58,7 @@ _Avoid_: Skin
 Des fléchettes à la matière travaillée : soit de prestige, à gagner avec un trophée (trophées secrets compris), soit un **modèle exclusif**, soit tiré d'un **univers**.
 
 **Univers**:
-Une œuvre dont viennent des **modèles rares** et une cible, offerts à tous : Dune, Harry Potter.
+Une œuvre dont viennent des **modèles rares** et une cible, offerts à tous : Dune, Harry Potter, Star Wars, Rocky.
 
 **Modèle exclusif**:
 Le **modèle rare** d'un joueur, tiré de ses passions et manies. Lui seul le voit et le porte, d'office, sans trophée.

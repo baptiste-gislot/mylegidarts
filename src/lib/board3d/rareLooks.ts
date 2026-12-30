@@ -1,7 +1,9 @@
 import type { Rare } from '@/lib/dartSkins'
 import type { Art } from './easel'
 import { PRESTIGE_ART } from './prestigeArt'
+import { ROCKY_ART } from './rockyArt'
 import { SAGA_ART } from './sagaArt'
+import { STAR_WARS_ART } from './starWarsArt'
 import { WINK_ART } from './winkArt'
 
 /** Ce qui est gravé dans le fût. */
@@ -74,10 +76,23 @@ export const RARE_LOOKS: Record<Rare, RareLook> = {
   serpentard: look('#c3ccd6', 'ecailles', '#eef4fa', '#063320', 0.05),
   serdaigle: look('#b87a3e', 'spirale', '#f0c08a', '#0c1c50', 0.05),
   poufsouffle: look('#2a2522', 'molete', '#ffcf3c', '#d18c0a', 0.05),
+  jedi: look('#b9c0cb', 'anneaux', '#dfe6f0', '#3f9dff', 0.05),
+  sith: look('#1d1f26', 'anneaux', '#e0242e', '#e0242e', 0.5),
+  mandalorien: look('#a3adba', 'lisse', '#eef3fa', '#4d3a2c', 0.05),
+  droide: look('#e3e8f0', 'lisse', '#2f6be0', '#f1f4f8', 0.4),
+  etalon: look('#1d1b21', 'molete', '#f0bf4a', '#131217', 0.25),
+  gants: look('#c41e2a', 'molete', '#f7f3ea', '#18224a', 0.4),
+  tigre: look('#e8842a', 'spirale', '#241008', '#160c08', 0.1),
   diamant: look('#eefaff', 'ecailles', '#ffffff', '#9fdcf5', 1, {
     iridescent: true,
     gleaming: true,
   }),
 }
 
-export const RARE_ART: Record<Rare, Art> = { ...PRESTIGE_ART, ...WINK_ART, ...SAGA_ART }
+export const RARE_ART: Record<Rare, Art> = {
+  ...PRESTIGE_ART,
+  ...WINK_ART,
+  ...SAGA_ART,
+  ...STAR_WARS_ART,
+  ...ROCKY_ART,
+}

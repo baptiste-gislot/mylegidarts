@@ -70,6 +70,8 @@ it('une cible offerte est à tous, sans passer par le butin', () => {
   expect(BOARDS.filter(({ by }) => isOpen(by, none)).map(({ id }) => id)).toEqual([
     'arrakis',
     'poudlard',
+    'etoile',
+    'ring',
   ])
   expect(unclaimed(none, [])).toEqual([])
 })

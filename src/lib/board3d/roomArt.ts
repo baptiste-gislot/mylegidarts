@@ -1,5 +1,6 @@
 import type { BoardId } from '@/lib/rewards'
 import { dice } from './easel'
+import { ROCKY_ROOM } from './rockyRoom'
 import {
   type Ctx,
   disc,
@@ -15,6 +16,7 @@ import {
   W,
 } from './roomBrush'
 import { SAGA_ROOMS } from './sagaRooms'
+import { STAR_WARS_ROOM } from './starWarsRoom'
 
 /** Des lames de bois debout, veinées. */
 function planks(ctx: Ctx, roll: Roll, y0: number, y1: number, light: string, dark: string) {
@@ -213,6 +215,8 @@ function rays(ctx: Ctx, count: number, color: string, share: number) {
 
 export const ROOM_ART: Record<BoardId, RoomArt> = {
   ...SAGA_ROOMS,
+  etoile: STAR_WARS_ROOM,
+  ring: ROCKY_ROOM,
   /** L'atelier d'un maître armurier : noyer et rosace de laiton gravée au tour. */
   laiton: {
     wall: (ctx, roll) => {

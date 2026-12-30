@@ -68,6 +68,8 @@ it('un modèle d’univers est offert à tous', () => {
   expect(SAGAS.map(({ label, models }) => [label, models.length])).toEqual([
     ['Dune', 3],
     ['Harry Potter', 4],
+    ['Star Wars', 4],
+    ['Rocky', 3],
   ])
   for (const { id, badge } of SAGAS.flatMap(({ models }) => models)) {
     expect(badge).toBeNull()
