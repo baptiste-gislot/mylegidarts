@@ -7,6 +7,7 @@ import {
   MORE_SECRETS_SINCE,
   NEMESIS_WINS,
   SECRETS_SINCE,
+  THIRD_SECRETS_SINCE,
 } from './badges'
 import type { PlayedGame } from './career'
 import type { Dart } from './scoring'
@@ -193,6 +194,42 @@ const CHALLENGE_CASES: Record<string, [won: Sessions, short: Sessions]> = {
     [flat(123), flat(124), flat(123)],
   ],
   'secret-slow-180': [[flat(180)], [flat(179), flat(181)]],
+  'twin-triples': [
+    [session([d(19, 3), d(5), d(19, 3)])],
+    [session([d(19, 3), d(19, 2), d(18, 3)]), session([miss, miss, d(7, 3), d(7, 3)])],
+  ],
+  'centre-50': [[session(repeat(50, d(25)))], [session(repeat(49, d(25)))]],
+  'doubles-100': [[session(repeat(100, d(1, 2)))], [session([...repeat(99, d(1, 2)), d(25, 2)])]],
+  'wide-fan': [
+    [session([...Array.from({ length: 11 }, (_, i) => d(i + 1)), d(25)])],
+    [session([...Array.from({ length: 11 }, (_, i) => d(i + 1)), miss]), session([d(12)])],
+  ],
+  'points-10000': [repeat(50, flat(200)), [...repeat(49, flat(200)), flat(199)]],
+  'volleys-100': [repeat(5, game(100, 100)), [...repeat(4, game(100, 100)), game(100, 99)]],
+  'double-100': [[game(100, 20, 101)], [game(100, 99), game(100)]],
+  'darts-50': [
+    [session(repeat(30, d(1))), session(repeat(20, d(1)))],
+    [session(repeat(30, d(1))), session([...repeat(19, d(1)), miss, d(1)])],
+  ],
+  'clean-5': [
+    repeat(5, session(repeat(12, d(1)))),
+    [...repeat(4, session(repeat(12, d(1)))), session([...repeat(11, d(1)), miss])],
+  ],
+  rebound: [
+    [flat(100), flat(200)],
+    [flat(100), flat(199), flat(250)],
+  ],
+  'rise-5': [[100, 101, 102, 103, 104].map(flat), [100, 101, 102, 103, 103, 104].map(flat)],
+  'challenges-100': [repeat(100, flat(100)), repeat(99, flat(100))],
+  'secret-66': [[game(66)], [game(65), game(67)]],
+  'secret-7': [[game(7)], [game(6), game(8)]],
+  'secret-slide': [[game(40, 30, 20, 10)], [game(40, 30, 30, 10), game(40, 30, 20)]],
+  'secret-encore': [[game(20, 45, 45)], [game(45, 20, 45), game(0, 0), game(45), game(45)]],
+  'secret-train': [
+    [session([d(8, 3), d(7), d(9, 2)])],
+    [session([miss, d(1), d(2)]), session([d(7), d(8), d(10)]), session([d(7), d(8), d(8)])],
+  ],
+  'secret-123': [[flat(123)], [flat(122), flat(124)]],
 }
 
 describe('trophées des défis', () => {
@@ -215,6 +252,12 @@ describe('trophées des défis', () => {
     expect(badge([{ ...game(33), created_at: before }], 'secret-33').earned).toBe(false)
     expect(badge([{ ...game(33), created_at: MORE_SECRETS_SINCE }], 'secret-33').earned).toBe(true)
   })
+})
+
+it('les secrets de la troisième série ignorent les parties d’avant leur mise en ligne', () => {
+  const before = new Date(Date.parse(THIRD_SECRETS_SINCE) - 1000).toISOString()
+  expect(badge([{ ...game(66), created_at: before }], 'secret-66').earned).toBe(false)
+  expect(badge([{ ...game(66), created_at: THIRD_SECRETS_SINCE }], 'secret-66').earned).toBe(true)
 })
 
 // ---------- Parties à plusieurs ----------
@@ -295,6 +338,28 @@ describe('trophées de victoires et de duels', () => {
     expect(inLeague('comeback', big)).toBe(true)
     const level = match([line(30, 30, 30, 100), line(30, 30, 30, 30)])
     expect(inLeague('hold-up', level)).toBe(false)
+  })
+
+  it('Outsider exige d’être mené après chacune des trois premières volées', () => {
+    const rival = line(30, 30, 30, 30)
+    expect(inLeague('outsider', match([line(20, 20, 20, 100), rival]))).toBe(true)
+    expect(inLeague('outsider', match([line(30, 20, 20, 100), rival]))).toBe(false)
+    expect(inLeague('outsider', match([line(20, 60, 1, 100), rival]))).toBe(false)
+    expect(inLeague('outsider', match([line(20, 20, 20, 20), rival]))).toBe(false)
+  })
+
+  it('Victoire au sommet et Rouleau compresseur se lisent aux totaux', () => {
+    expect(inLeague('win-300', match(totalsOf(300, 290)))).toBe(true)
+    expect(inLeague('win-300', match(totalsOf(299, 290)))).toBe(false)
+    expect(inLeague('win-300', match(totalsOf(300, 310)))).toBe(false)
+    expect(inLeague('win-double', match(totalsOf(200, 100, 50)))).toBe(true)
+    expect(inLeague('win-double', match(totalsOf(199, 100, 50)))).toBe(false)
+  })
+
+  it('Jour de gloire exige trois victoires le même jour', () => {
+    const on = (day: number) => match(totalsOf(100, 90), { on: `2027-01-${day}T12:00:00Z` })
+    expect(inLeague('wins-day', [...on(11), ...on(11), ...on(11)])).toBe(true)
+    expect(inLeague('wins-day', [...on(11), ...on(11), ...on(12), ...loss()])).toBe(false)
   })
 
   it('De bout en bout exige d’être seul en tête après chaque volée, à quatre', () => {
@@ -381,6 +446,7 @@ describe('trophées des autres jeux', () => {
       ['fletanque-win', 'fletanque', 1],
       ['fletanque-3-wins', 'fletanque', 3],
       ['shanghai-win', 'shanghai', 1],
+      ['shanghai-3-wins', 'shanghai', 3],
       ['cricket-win', 'cricket', 1],
       ['killer-win', 'killer', 1],
     ] as const) {
@@ -393,6 +459,12 @@ describe('trophées des autres jeux', () => {
       const short = [...times(n - 1, () => turnGame(mode, true)), ...turnGame(mode, false)]
       expect(inLeague(id, short)).toBe(false)
     }
+  })
+
+  it('Pleins pouvoirs ne compte que le défi à pouvoirs', () => {
+    const powered = win().map((game) => ({ ...game, powers: [] as never }))
+    expect(inLeague('powers-win', powered)).toBe(true)
+    expect(inLeague('powers-win', win())).toBe(false)
   })
 
   it('Cent à Shanghai se lit au score', () => {
@@ -471,6 +543,20 @@ describe('trophées d’assiduité', () => {
     expect(inLeague('secret-early-bird', played('2027-01-11T07:59:00Z'))).toBe(true)
     expect(inLeague('secret-early-bird', played('2027-01-11T08:00:00Z'))).toBe(false)
     expect(inLeague('secret-early-bird', played('2027-07-12T07:00:00Z'))).toBe(false)
+  })
+
+  it('Monument compte 300 parties', () => {
+    const played = times(300, () => on(0))
+    expect(inLeague('games-300', played)).toBe(true)
+    expect(inLeague('games-300', played.slice(1))).toBe(false)
+  })
+
+  it('Pause déjeuner va de midi à 14 h, à Paris', () => {
+    const played = (n: number, iso: string) => times(n, () => match([{ total: 1 }], { on: iso }))
+    const noon = played(9, '2027-01-11T11:00:00Z')
+    expect(inLeague('lunch-10', [...noon, ...played(1, '2027-01-11T12:59:00Z')])).toBe(true)
+    expect(inLeague('lunch-10', [...noon, ...played(1, '2027-01-11T13:00:00Z')])).toBe(false)
+    expect(inLeague('lunch-10', [...noon, ...played(1, '2027-01-11T10:59:00Z')])).toBe(false)
   })
 
   it('Kilomètre 21 : 21 parties dans le même mois', () => {

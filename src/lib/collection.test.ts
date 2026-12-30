@@ -13,13 +13,13 @@ describe('collectionOf', () => {
       '180',
       'double-180',
     ])
-    expect(core).toHaveLength(91)
+    expect(core).toHaveLength(117)
     expect(collectionOf(win((badge) => !badge.bonus)).percent).toBe(100)
     expect(collectionOf(win(() => true)).percent).toBe(102)
   })
 
   it('n’affiche jamais 100 % avant le dernier trophée, même avec les bonus', () => {
-    expect(collectionOf(win((badge) => badge.id !== 'bull')).percent).toBe(98)
+    expect(collectionOf(win((badge) => badge.id !== 'bull')).percent).toBe(99)
     expect(collectionOf(win(() => false)).percent).toBe(0)
   })
 

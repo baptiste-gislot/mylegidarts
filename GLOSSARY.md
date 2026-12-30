@@ -86,7 +86,7 @@ Un trophée affiché « ??? » au profil tant que le joueur ne l'a pas débloqu�
 ## Collection
 
 **Collection**:
-Les trophées d'un joueur, mesurés en pourcentage des 91 qui comptent. Ceux du 180 sont un bonus au-delà de 100 %.
+Les trophées d'un joueur, mesurés en pourcentage des 117 qui comptent. Ceux du 180 sont un bonus au-delà de 100 %.
 
 **Étagère**:
 Une famille de trophées dans la vitrine du profil. Complète, elle donne une cible et livre une **énigme**.
