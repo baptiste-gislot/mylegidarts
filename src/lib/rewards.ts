@@ -37,6 +37,18 @@ export const TITLES = [
   reward('couteau-suisse', 'Couteau suisse', { badge: 'games-3-wins' }),
   reward('ombre-du-podium', 'Ombre du podium', { badge: 'tournament-final' }),
   reward('maitre-des-cles', 'Maître des clés', { badge: 'cricket-win' }),
+  reward('outsider', 'Outsider', { badge: 'outsider' }),
+  reward('cote-obscur', 'Côté obscur', { badge: 'secret-66' }),
+  reward('agent-double-zero', 'Agent double zéro', { badge: 'secret-7' }),
+  reward('grosse-fortune', 'Grosse fortune', { badge: 'points-10000' }),
+  reward('artificier', 'Artificier en chef', { badge: 'volleys-100' }),
+  reward('zero-dechet', 'Zéro déchet', { badge: 'darts-50' }),
+  reward('coeur-d-or', 'Cœur d’or', { badge: 'centre-50' }),
+  reward('touche-partout', 'Touche partout', { badge: 'wide-fan' }),
+  reward('rouleau-compresseur', 'Rouleau compresseur', { badge: 'win-double' }),
+  reward('dragon', 'Dragon de Shanghai', { badge: 'shanghai-3-wins' }),
+  reward('force-occulte', 'Force occulte', { badge: 'powers-win' }),
+  reward('monument', 'Monument historique', { badge: 'games-300' }),
   reward('legende', 'Légende', { percent: 100 }),
 ]
 

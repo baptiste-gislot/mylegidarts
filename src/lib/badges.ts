@@ -3,6 +3,7 @@
 // Les seuils viennent de l'historique de la ligue (1 643 parties, de juillet à
 // décembre 2026) : chaque trophée ajouté le 2026-12-28 avait déjà été mérité par
 // au moins un joueur. Record d'alors : 362 au défi, 174 pour une volée.
+// Même règle pour les 26 du 2026-12-30, relus sur 1 653 parties.
 
 import {
   bestLeap,
@@ -15,10 +16,12 @@ import {
   ledEveryDuel,
   ledThroughout,
   longestRun,
+  momentOf,
   mostRepeated,
   type Stage,
   selfComparison,
   tookRevenge,
+  trailedUntilLast,
 } from './career'
 import { isBlank, isBreakfast, MISSING_TOTAL } from './eggs'
 import type { Dart } from './scoring'
@@ -93,6 +96,8 @@ export const NEMESIS_WINS = 10
 export const SECRETS_SINCE = '2026-12-27T19:28:00Z'
 /** Mise en ligne de la deuxième série. */
 export const MORE_SECRETS_SINCE = '2026-12-28T23:00:00Z'
+/** Mise en ligne de la troisième série. */
+export const THIRD_SECRETS_SINCE = '2026-12-30T23:00:00Z'
 /** « Pas de contenu » : l'autre total introuvable, à la portée de tous. */
 export const EMPTY_TOTAL = 204
 
@@ -147,7 +152,24 @@ const sameNumber = (hand: Dart[]) => !isMiss(hand[0]) && distinct(hand.map((d) =
 const allMultipliers = (hand: Dart[]) =>
   distinct(hand.filter((d) => !isMiss(d)).map((d) => d.mult)) === 3
 
+/** Deux fléchettes dans le même triple. */
+const hasTwinTriples = (hand: Dart[]) => {
+  const triples = hand.filter(isTriple).map((d) => d.sector)
+  return distinct(triples) < triples.length
+}
+/** Trois numéros qui se suivent, dans n'importe quel ordre. */
+const isStraight = (hand: Dart[]) => {
+  const [a, b, c] = hand.map((d) => d.sector).sort((x, y) => x - y)
+  return a > 0 && b === a + 1 && c === b + 1
+}
+const numbersHit = (darts: Dart[]) => distinct(darts.filter((d) => !isMiss(d)).map((d) => d.sector))
+
 const totals = (c: Career) => c.challenges.map((game) => game.total)
+/** Ce que chaque défi gagne ou perd sur celui d'avant. */
+const steps = (c: Career) => {
+  const all = totals(c)
+  return all.slice(1).map((total, i) => total - all[i])
+}
 const playedDays = (n: number) => sum(n, (c) => distinct(c.moments.map((m) => m.day)))
 const playedGames = (n: number) => sum(n, (c) => c.games.length)
 const weekdaysPlayed = (c: Career) =>
@@ -213,6 +235,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       ...once((c) => c.hands.some(sameNumber)),
     },
     {
+      id: 'twin-triples',
+      icon: '🛏️',
+      label: 'Lits jumeaux',
+      description: 'Deux fois le même triple dans la même volée',
+      ...once((c) => c.hands.some(hasTwinTriples)),
+    },
+    {
       id: 'doubles-game',
       icon: '🎭',
       label: 'Double jeu',
@@ -276,6 +305,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       ...inCareer(5, isBullseye),
     },
     {
+      id: 'centre-50',
+      icon: '💘',
+      label: 'Plein cœur',
+      description: '50 fléchettes au centre en carrière',
+      ...inCareer(50, isCentre),
+    },
+    {
       id: 'hidden-shanghai',
       icon: '🥢',
       label: 'Shanghai clandestin',
@@ -295,6 +331,20 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Tripleur en série',
       description: '250 triples en carrière',
       ...inCareer(250, isTriple),
+    },
+    {
+      id: 'doubles-100',
+      icon: '💞',
+      label: 'Cent doubles',
+      description: '100 doubles en carrière',
+      ...inCareer(100, isDouble),
+    },
+    {
+      id: 'wide-fan',
+      icon: '🪭',
+      label: 'Grand éventail',
+      description: '12 numéros différents dans une partie, centre compris',
+      ...best(12, (c) => top(c.challenges.map((game) => numbersHit(game.darts)))),
     },
   ],
   scores: [
@@ -320,6 +370,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       ...reached(250),
     },
     {
+      id: 'points-10000',
+      icon: '💰',
+      label: 'Dix mille',
+      description: '10 000 points marqués au défi',
+      ...sum(10_000, (c) => totals(c).reduce((points, total) => points + total, 0)),
+    },
+    {
       id: 'total-300',
       icon: '🏔️',
       label: 'Trois cents',
@@ -339,6 +396,22 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Grosse artillerie',
       description: `Une partie à ${BIG_SESSION} ou plus`,
       ...reached(BIG_SESSION),
+    },
+    {
+      id: 'volleys-100',
+      icon: '🎇',
+      label: 'Dix centaines',
+      description: '10 volées à 100 ou plus',
+      ...sum(10, (c) => c.scores.filter((score) => score >= 100).length),
+    },
+    {
+      id: 'double-100',
+      icon: '🎆',
+      label: 'Doublé royal',
+      description: 'Deux volées à 100 ou plus dans la même partie',
+      ...best(2, (c) =>
+        top(c.challenges.map(({ scores }) => scores.filter((score) => score >= 100).length)),
+      ),
     },
     {
       id: '180',
@@ -371,6 +444,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Crescendo',
       description: 'Quatre volées, chacune meilleure que la précédente',
       ...completeGame(({ scores }) => scores.every((s, i) => i === 0 || s > scores[i - 1])),
+    },
+    {
+      id: 'darts-50',
+      icon: '🧱',
+      label: 'Mur intact',
+      description: '50 fléchettes de suite sans aucun raté',
+      ...best(50, (c) => longestRun(c.darts, (dart) => !isMiss(dart))),
     },
     {
       id: 'metronome',
@@ -408,6 +488,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       ...completeGame(({ scores }) => Math.min(...scores) >= 50),
     },
     {
+      id: 'clean-5',
+      icon: '🫧',
+      label: 'Cinq sur cinq',
+      description: '5 défis de suite sans aucun raté',
+      ...streakOf(5, isClean),
+    },
+    {
       id: 'swiss-clock',
       icon: '🕰️',
       label: 'Horloge suisse',
@@ -429,6 +516,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Jour de grâce',
       description: 'Un défi à 100 points au-dessus de sa moyenne',
       ...best(100, (c) => top(selfComparison(totals(c)).map(({ gap }) => gap))),
+    },
+    {
+      id: 'rebound',
+      icon: '🏀',
+      label: 'Rebond',
+      description: 'Marquer 100 points de plus qu’au défi d’avant',
+      ...best(100, (c) => top(steps(c))),
     },
     {
       id: 'new-peak',
@@ -457,6 +551,15 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Cap franchi',
       description: '10 défis de suite, en moyenne 40 points au-dessus de sa moyenne d’avant',
       ...best(40, (c) => bestLeap(totals(c))),
+    },
+    {
+      id: 'rise-5',
+      icon: '🚡',
+      label: 'Téléphérique',
+      description: '5 défis de suite, chacun meilleur que le précédent',
+      ...best(5, (c) =>
+        c.challenges.length === 0 ? 0 : 1 + longestRun(steps(c), (step) => step > 0),
+      ),
     },
   ],
   assiduite: [
@@ -496,6 +599,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       ...playedGames(100),
     },
     {
+      id: 'challenges-100',
+      icon: '🎳',
+      label: 'Cent défis',
+      description: '100 défis joués',
+      ...sum(100, (c) => c.challenges.length),
+    },
+    {
       id: 'days-50',
       icon: '⛺',
       label: 'Cinquante jours',
@@ -508,6 +618,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Fidèle au poste',
       description: 'Au moins une partie par semaine, 10 semaines de suite',
       ...best(10, weeksInARow),
+    },
+    {
+      id: 'lunch-10',
+      icon: '🥪',
+      label: 'Pause déjeuner',
+      description: '10 parties entre midi et 14 h',
+      ...sum(10, (c) => c.moments.filter(({ hour }) => hour === 12 || hour === 13).length),
     },
     {
       id: 'marathon-day',
@@ -529,6 +646,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Pilier',
       description: '200 parties, tous jeux confondus',
       ...playedGames(200),
+    },
+    {
+      id: 'games-300',
+      icon: '🗿',
+      label: 'Monument',
+      description: '300 parties, tous jeux confondus',
+      ...playedGames(300),
     },
   ],
   duels: [
@@ -560,6 +684,17 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       ...sum(10, (c) => challengeWins(c).length),
     },
     {
+      id: 'wins-day',
+      icon: '🌞',
+      label: 'Jour de gloire',
+      description: '3 victoires le même jour, tous jeux confondus',
+      ...best(3, (c) =>
+        mostRepeated(
+          c.contests.filter((m) => m.result === 1).map((m) => momentOf(m.mine.created_at).day),
+        ),
+      ),
+    },
+    {
       id: 'good-loser',
       icon: '🎩',
       label: 'Beau perdant',
@@ -572,6 +707,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Grande tablée',
       description: 'Gagner un défi à 6 joueurs ou plus',
       ...wonChallenge((match) => match.others.length >= 5),
+    },
+    {
+      id: 'outsider',
+      icon: '🥊',
+      label: 'Outsider',
+      description: 'Gagner un défi en étant mené après chacune des trois premières volées',
+      ...wonChallenge(trailedUntilLast),
     },
     {
       id: 'wire-to-wire',
@@ -637,6 +779,20 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       ...once((c) => ledEveryDuel(c.contests)),
     },
     {
+      id: 'win-300',
+      icon: '🌋',
+      label: 'Victoire au sommet',
+      description: 'Gagner un défi avec 300 points ou plus',
+      ...wonChallenge((match) => match.mine.total >= 300),
+    },
+    {
+      id: 'win-double',
+      icon: '🛞',
+      label: 'Rouleau compresseur',
+      description: 'Gagner un défi avec le double du deuxième',
+      ...wonChallenge(({ mine, margin }) => mine.total >= 2 * (mine.total - margin)),
+    },
+    {
       id: 'wins-50',
       icon: '🦁',
       label: 'Cinquante victoires',
@@ -683,6 +839,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       ),
     },
     {
+      id: 'shanghai-3-wins',
+      icon: '🐲',
+      label: 'Trois Shanghai',
+      description: '3 Shanghai gagnés',
+      ...winsAt('shanghai', 3),
+    },
+    {
       id: 'fletanque-3-wins',
       icon: '🐷',
       label: 'Roi du cochonnet',
@@ -702,6 +865,13 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Dernier debout',
       description: 'Gagner un Killer',
       ...winsAt('killer', 1),
+    },
+    {
+      id: 'powers-win',
+      icon: '🪄',
+      label: 'Pleins pouvoirs',
+      description: 'Gagner un défi à pouvoirs',
+      ...winsAt('pouvoirs', 1),
     },
   ],
   tournois: [
@@ -907,6 +1077,73 @@ const SECRETS: SecretRule[] = [
     since: MORE_SECRETS_SINCE,
     clue: { shelf: 'assiduite', text: 'La cible se lève tôt, elle aussi.' },
     ...once((c) => c.moments.some((m) => m.hour < 9)),
+  },
+  {
+    id: 'secret-66',
+    icon: '🌌',
+    label: 'Ordre 66',
+    description: 'Une volée à 66',
+    since: THIRD_SECRETS_SINCE,
+    clue: {
+      shelf: 'duels',
+      text: 'Un ordre donné il y a longtemps, dans une galaxie très lointaine.',
+    },
+    ...threw(66),
+  },
+  {
+    id: 'secret-7',
+    icon: '🕶️',
+    label: 'Permis de viser',
+    description: 'Une volée à 7',
+    since: THIRD_SECRETS_SINCE,
+    clue: { shelf: 'precision', text: 'Un matricule d’agent secret, sans ses deux zéros.' },
+    ...threw(7),
+  },
+  {
+    id: 'secret-slide',
+    icon: '🛝',
+    label: 'Toboggan',
+    description: 'Quatre volées, chacune moins bonne que la précédente',
+    since: THIRD_SECRETS_SINCE,
+    clue: {
+      shelf: 'regularite',
+      text: 'Au square, on y monte pour redescendre. Ici, on redescend seulement.',
+    },
+    ...completeGame(({ scores }) => scores.every((s, i) => i === 0 || s < scores[i - 1])),
+  },
+  {
+    id: 'secret-encore',
+    icon: '🦜',
+    label: 'Bis repetita',
+    description: 'Deux volées de suite au même score, au-dessus de zéro',
+    since: THIRD_SECRETS_SINCE,
+    clue: { shelf: 'jeux', text: 'Comme un perroquet, d’une volée à l’autre.' },
+    ...once((c) =>
+      c.challenges.some(({ scores }) =>
+        scores.some((s, i) => i > 0 && s > 0 && s === scores[i - 1]),
+      ),
+    ),
+  },
+  {
+    id: 'secret-train',
+    icon: '🚂',
+    label: 'Petit train',
+    description: 'Trois numéros qui se suivent dans la même volée',
+    since: THIRD_SECRETS_SINCE,
+    clue: {
+      shelf: 'progression',
+      text: 'Trois wagons bien accrochés, peu importe l’ordre d’arrivée.',
+    },
+    ...once((c) => c.hands.some(isStraight)),
+  },
+  {
+    id: 'secret-123',
+    icon: '🧮',
+    label: 'Un, deux, trois',
+    description: 'Une partie à 123 tout rond',
+    since: THIRD_SECRETS_SINCE,
+    clue: { shelf: 'scores', text: 'On apprend à compter comme ça.' },
+    ...once((c) => totals(c).includes(123)),
   },
 ]
 

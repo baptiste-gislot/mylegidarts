@@ -196,6 +196,15 @@ export function ledThroughout({ mine, others }: Contest): boolean {
   return running(mine).every((sum, i) => theirs.every((run) => sum > (run[i] ?? 0)))
 }
 
+/** Mené après chaque volée, jusqu'à l'avant-dernière comprise. */
+export function trailedUntilLast({ mine, others }: Contest): boolean {
+  const own = running(mine)
+  const theirs = others.map(running)
+  return Array.from({ length: VOLLEYS_PER_SESSION - 1 }, (_, i) => i).every((i) =>
+    theirs.some((run) => (run[i] ?? 0) > (own[i] ?? 0)),
+  )
+}
+
 /** Le bilan contre chaque adversaire après chacun des duels, dans l'ordre où ils ont été joués. */
 function* duelHistory(contests: Contest[]): Generator<Map<string, Duel>> {
   const record = new Map<string, Duel>()
