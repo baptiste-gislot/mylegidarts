@@ -1,6 +1,7 @@
 import type { Rare } from '@/lib/dartSkins'
 import type { Art } from './easel'
 import { PRESTIGE_ART } from './prestigeArt'
+import { SAGA_ART } from './sagaArt'
 import { WINK_ART } from './winkArt'
 
 /** Ce qui est gravé dans le fût. */
@@ -66,10 +67,17 @@ export const RARE_LOOKS: Record<Rare, RareLook> = {
   tentacules: look('#7b3fc0', 'ecailles', '#ffb3e4', '#1f0b42', 1),
   costume: look('#1f2c5c', 'lisse', '#f4c84f', '#a3162c', 0.1),
   dossard: look('#ff7a2b', 'molete', '#f6ff5a', '#16181f', 0.3),
+  atreides: look('#5c6f64', 'anneaux', '#d9a658', '#12261f', 0.4),
+  fremen: look('#b8743a', 'ecailles', '#ffdb9c', '#1d62b8', 0.15),
+  muaddib: look('#1c1a20', 'spirale', '#f0be54', '#0d0b10', 0.5),
+  gryffondor: look('#e0a832', 'molete', '#ffdf8a', '#6d0a14', 0.05),
+  serpentard: look('#c3ccd6', 'ecailles', '#eef4fa', '#063320', 0.05),
+  serdaigle: look('#b87a3e', 'spirale', '#f0c08a', '#0c1c50', 0.05),
+  poufsouffle: look('#2a2522', 'molete', '#ffcf3c', '#d18c0a', 0.05),
   diamant: look('#eefaff', 'ecailles', '#ffffff', '#9fdcf5', 1, {
     iridescent: true,
     gleaming: true,
   }),
 }
 
-export const RARE_ART: Record<Rare, Art> = { ...PRESTIGE_ART, ...WINK_ART }
+export const RARE_ART: Record<Rare, Art> = { ...PRESTIGE_ART, ...WINK_ART, ...SAGA_ART }

@@ -6,6 +6,7 @@ import {
   PRESTIGE,
   RARES,
   readSkin,
+  SAGAS,
   skinColor,
   skinOf,
   stockSkin,
@@ -61,6 +62,17 @@ it('un trophée ne débloque qu’un modèle, et un modèle n’a qu’un nom', 
     expect(new Set(RARES.map((rare) => rare[key])).size).toBe(RARES.length)
   }
   expect(new Set(PRESTIGE.map(({ badge }) => badge)).size).toBe(PRESTIGE.length)
+})
+
+it('un modèle d’univers est offert à tous', () => {
+  expect(SAGAS.map(({ label, models }) => [label, models.length])).toEqual([
+    ['Dune', 3],
+    ['Harry Potter', 4],
+  ])
+  for (const { id, badge } of SAGAS.flatMap(({ models }) => models)) {
+    expect(badge).toBeNull()
+    expect(read({ ...skin, rare: id })?.rare).toBe(id)
+  }
 })
 
 it('un modèle exclusif a son joueur, un seul, et aucun trophée', () => {

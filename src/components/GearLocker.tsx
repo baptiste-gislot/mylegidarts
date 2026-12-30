@@ -71,7 +71,10 @@ export function GearLocker({ player, collection }: { player: PlayerRow; collecti
   const isHidden = (slot: Slot, option: Option) => {
     const { by } = option
     return (
-      !isWon(slot, option) && 'badge' in by && !!badges.find(({ id }) => id === by.badge)?.secret
+      by !== 'offert' &&
+      !isWon(slot, option) &&
+      'badge' in by &&
+      !!badges.find(({ id }) => id === by.badge)?.secret
     )
   }
 
@@ -180,7 +183,7 @@ export function GearLocker({ player, collection }: { player: PlayerRow; collecti
                         )}
                         <span className="piece__name">{hidden ? '???' : option.label}</span>
                         <span className="piece__how">
-                          {open ? 'Gagné' : howTo(option.by, badges)}
+                          {open && option.by !== 'offert' ? 'Gagné' : howTo(option.by, badges)}
                         </span>
                       </button>
                     )

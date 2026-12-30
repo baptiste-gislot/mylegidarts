@@ -11,12 +11,13 @@ import {
   PRESTIGE,
   type RareModel,
   readSkin,
+  SAGAS,
   SHAPES,
   skinColor,
   stockSkin,
 } from '@/lib/dartSkins'
 import { useLeagueContext } from '@/lib/LeagueProvider'
-import { givenTo, hasWon, howTo } from '@/lib/rewards'
+import { givenTo, hasWon, howTo, OFFERED } from '@/lib/rewards'
 import { useDartPhotos } from '@/lib/useDartPhotos'
 import type { PlayerRow } from '@/lib/useLeague'
 import { useToast } from './Toaster'
@@ -108,6 +109,7 @@ export function DartLocker({ player, collection }: { player: PlayerRow; collecti
   const own = ownModel(player.name)
   const shelves = [
     ...(own ? [{ label: 'Son modèle exclusif', models: [own] }] : []),
+    ...SAGAS,
     { label: 'Prestige', models: PRESTIGE },
   ]
   const models = shelves.flatMap((shelf) => shelf.models)
@@ -120,6 +122,7 @@ export function DartLocker({ player, collection }: { player: PlayerRow; collecti
   // Un modèle déjà choisi reste au joueur, même si la partie qui l'a gagné est supprimée.
   const isOpen = (model: RareModel) =>
     model === own ||
+    !!model.saga ||
     hasWon({ key: `dart:${model.id}`, by: priceOf(model) }, collection, given) ||
     saved?.rare === model.id
   const isHidden = (model: RareModel) => !isOpen(model) && !!badgeOf(model)?.secret
@@ -212,9 +215,11 @@ export function DartLocker({ player, collection }: { player: PlayerRow; collecti
                     <span className="rare__how">
                       {model === own
                         ? `Réservé à ${player.name}`
-                        : open && badge
-                          ? badge.label
-                          : howTo(priceOf(model), badges)}
+                        : model.saga
+                          ? OFFERED
+                          : open && badge
+                            ? badge.label
+                            : howTo(priceOf(model), badges)}
                     </span>
                   </button>
                 )
