@@ -7,7 +7,8 @@ import {
   BARRELS,
   type DartSkin,
   FLIGHT_COLORS,
-  RARES,
+  ownModel,
+  PRESTIGE,
   type RareModel,
   readSkin,
   SHAPES,
@@ -26,22 +27,15 @@ export const LOCKER_ID = 'flechettes'
 const same = (a: DartSkin, b: DartSkin) =>
   a.shape === b.shape && a.color === b.color && a.barrel === b.barrel && a.rare === b.rare
 
-const MODELS: readonly RareModel[] = RARES
-/** Les modèles rares, par étagère. */
-const SHELVES = [
-  { label: 'Prestige', models: MODELS.filter(({ wink }) => !wink) },
-  { label: 'Clins d’œil aux joueurs', models: MODELS.filter(({ wink }) => wink) },
-]
-
 /**
  * L'atelier des fléchettes d'un joueur : forme, couleur et fût au choix, et les
- * modèles rares. Un modèle à gagner s'essaie sous les projecteurs, sans pouvoir
+ * modèles rares, dont le sien s'il en a un. Un modèle à gagner s'essaie sous les projecteurs, sans pouvoir
  * être enregistré ; un secret ne montre rien.
  */
 export function DartLocker({ player, collection }: { player: PlayerRow; collection: Collection }) {
   const { setDart } = useLeagueContext()
   const toast = useToast()
-  const saved = readSkin(player.dart)
+  const saved = readSkin(player)
   const [draft, setDraft] = useState<DartSkin>(saved ?? stockSkin(0))
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
@@ -111,6 +105,13 @@ export function DartLocker({ player, collection }: { player: PlayerRow; collecti
     )
   }
 
+  const own = ownModel(player.name)
+  const shelves = [
+    ...(own ? [{ label: 'Son modèle exclusif', models: [own] }] : []),
+    { label: 'Prestige', models: PRESTIGE },
+  ]
+  const models = shelves.flatMap((shelf) => shelf.models)
+
   const { badges } = collection
   const given = givenTo(player)
   /** Un trophée précis, ou toute la collection pour les fléchettes en diamant. */
@@ -118,13 +119,14 @@ export function DartLocker({ player, collection }: { player: PlayerRow; collecti
   const badgeOf = (model: RareModel) => badges.find(({ id }) => id === model.badge)
   // Un modèle déjà choisi reste au joueur, même si la partie qui l'a gagné est supprimée.
   const isOpen = (model: RareModel) =>
+    model === own ||
     hasWon({ key: `dart:${model.id}`, by: priceOf(model) }, collection, given) ||
     saved?.rare === model.id
   const isHidden = (model: RareModel) => !isOpen(model) && !!badgeOf(model)?.secret
-  const shown = MODELS.filter((model) => !isHidden(model))
+  const shown = models.filter((model) => !isHidden(model))
   const photoOf = useDartPhotos(seen ? shown.map(({ id }) => id) : [])
 
-  const rare = MODELS.find(({ id }) => id === draft.rare)
+  const rare = models.find(({ id }) => id === draft.rare)
   const locked = rare && !isOpen(rare) ? rare : undefined
   const trophy = locked && badgeOf(locked)
   return (
@@ -176,11 +178,13 @@ export function DartLocker({ player, collection }: { player: PlayerRow; collecti
               </button>
             ))}
           </Choice>
-          {SHELVES.map(({ label, models }) => (
+          {shelves.map(({ label, models }) => (
             <Choice
               key={label}
               label={label}
-              count={`${models.filter(isOpen).length}/${models.length}`}
+              count={
+                models === PRESTIGE ? `${models.filter(isOpen).length}/${models.length}` : undefined
+              }
               className="locker__set locker__set--rares"
             >
               {models.map((model) => {
@@ -205,11 +209,12 @@ export function DartLocker({ player, collection }: { player: PlayerRow; collecti
                       {hidden && '?'}
                     </span>
                     <span className="rare__name">{hidden ? '???' : model.label}</span>
-                    {model.wink && !hidden && (
-                      <span className="rare__wink">Façon {model.wink}</span>
-                    )}
                     <span className="rare__how">
-                      {open && badge ? badge.label : howTo(priceOf(model), badges)}
+                      {model === own
+                        ? `Réservé à ${player.name}`
+                        : open && badge
+                          ? badge.label
+                          : howTo(priceOf(model), badges)}
                     </span>
                   </button>
                 )

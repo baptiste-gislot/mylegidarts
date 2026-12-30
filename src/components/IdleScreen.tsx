@@ -174,7 +174,7 @@ function IdleScreen({ throws }: { throws: number }) {
 
   const celebrated = players.filter((p) => isBirthday(p.birthday, now))
 
-  const skins = players.flatMap((p) => readSkin(p.dart) ?? [])
+  const skins = players.flatMap((p) => readSkin(p) ?? [])
 
   const slides: Slide[] = [
     ...(celebrated.length > 0 ? (['anniversaire'] as const) : []),

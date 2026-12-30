@@ -55,7 +55,11 @@ Au réglage d'un joueur, l'apparence de ses fléchettes sur la cible 3D : ailett
 _Avoid_: Skin
 
 **Modèle rare**:
-Des fléchettes qu'un trophée débloque, trophées secrets compris.
+Des fléchettes à la matière travaillée : soit de prestige, à gagner avec un trophée (trophées secrets compris), soit un **modèle exclusif**.
+
+**Modèle exclusif**:
+Le **modèle rare** d'un joueur, tiré de ses passions et manies. Lui seul le voit et le porte, d'office, sans trophée.
+_Avoid_: Clin d'œil (désigne la surprise en partie)
 
 ## Classements
 

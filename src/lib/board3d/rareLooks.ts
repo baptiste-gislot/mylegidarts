@@ -60,11 +60,11 @@ export const RARE_LOOKS: Record<Rare, RareLook> = {
   vibreur: look('#30333b', 'molete', '#f1f3f8', '#e3231f', 0.35),
   babyfoot: look('#dbe0e9', 'lisse', '#eef1f6', '#14131a', 0.2),
   touchdown: look('#8e4a24', 'molete', '#fbf6ea', '#4a210e', 0.15),
+  usa: look('#30457f', 'molete', '#f6f8ff', '#b3172e', 0.35),
   aspiration: look('#c9ced8', 'spirale', '#e2202b', '#17181d', 0.1),
   ticket: look('#0f8f80', 'anneaux', '#f4dc9a', '#3a2c18', 0.1),
   tentacules: look('#7b3fc0', 'ecailles', '#ffb3e4', '#1f0b42', 1),
   costume: look('#1f2c5c', 'lisse', '#f4c84f', '#a3162c', 0.1),
-  injuste: look('#c4222a', 'molete', '#ffe14a', '#170509', 0.6),
   dossard: look('#ff7a2b', 'molete', '#f6ff5a', '#16181f', 0.3),
   diamant: look('#eefaff', 'ecailles', '#ffffff', '#9fdcf5', 1, {
     iridescent: true,

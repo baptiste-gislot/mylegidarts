@@ -104,7 +104,7 @@ export function GearLocker({ player, collection }: { player: PlayerRow; collecti
     const option = (rewards as readonly Option[]).find(({ id }) => id === draft[slot])
     return option && draft[slot] !== saved[slot] && !isWon(slot, option) ? [option] : []
   })
-  const skin = readSkin(player.dart) ?? stockSkin(0)
+  const skin = readSkin(player) ?? stockSkin(0)
   const title = TITLES.find(({ id }) => id === draft.title)?.label
   const still = photoOf(draft.board ?? 'plateau')
   const plain = photoOf('plateau')
