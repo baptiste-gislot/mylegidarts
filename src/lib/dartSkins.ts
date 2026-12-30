@@ -36,7 +36,7 @@ export const FLIGHT_COLORS = [
 /**
  * Les modèles rares. Ceux de prestige se gagnent avec un trophée (voir
  * badges.ts), le diamant avec la collection complète ; ceux d'un joueur sont à
- * lui d'office, et à personne d'autre. Leur matière et leurs motifs sont peints
+ * lui d'office, et à personne d'autre ; ceux d'un univers sont offerts à tous. Leur matière et leurs motifs sont peints
  * dans board3d/rareLooks.ts.
  */
 export const RARES = [
@@ -72,6 +72,14 @@ export const RARES = [
   { id: 'tentacules', label: 'Tentacules', badge: null, color: '#c78bff', owner: 'Adrien W' },
   { id: 'costume', label: 'Costume', badge: null, color: '#9db8ff', owner: 'César' },
   { id: 'dossard', label: 'Semi-marathon', badge: null, color: '#ff9a55', owner: 'Mélissa' },
+  // Les univers : offerts à tous, sans rien à gagner.
+  { id: 'atreides', label: 'Atréides', badge: null, color: '#8fd0ae', saga: 'Dune' },
+  { id: 'fremen', label: 'Fremen', badge: null, color: '#ffbd6e', saga: 'Dune' },
+  { id: 'muaddib', label: 'Muad’Dib', badge: null, color: '#f5cb62', saga: 'Dune' },
+  { id: 'gryffondor', label: 'Gryffondor', badge: null, color: '#ff7560', saga: 'Harry Potter' },
+  { id: 'serpentard', label: 'Serpentard', badge: null, color: '#5fd99a', saga: 'Harry Potter' },
+  { id: 'serdaigle', label: 'Serdaigle', badge: null, color: '#86a8ff', saga: 'Harry Potter' },
+  { id: 'poufsouffle', label: 'Poufsouffle', badge: null, color: '#ffd23f', saga: 'Harry Potter' },
   // Aucun trophée ne la donne seul : il faut toute la collection (voir rewards.ts).
   { id: 'diamant', label: 'Diamant', badge: null, color: '#d8f4ff' },
 ] as const satisfies {
@@ -82,6 +90,8 @@ export const RARES = [
   color: string
   /** Le nom, dans la ligue, du seul joueur qui peut le porter. */
   owner?: string
+  /** L'univers dont il vient, offert à tous. */
+  saga?: string
 }[]
 export type Rare = (typeof RARES)[number]['id']
 
@@ -89,17 +99,25 @@ export type Rare = (typeof RARES)[number]['id']
 export interface RareModel {
   id: Rare
   label: string
-  /** Null sans `owner` : il faut la collection complète. */
+  /** Null sans `owner` ni `saga` : il faut la collection complète. */
   badge: string | null
   color: string
   /** Le seul joueur qui peut le porter, sans rien avoir à gagner. */
   owner?: string
+  /** L'univers dont il vient, offert à tous. */
+  saga?: string
 }
 
 const MODELS: readonly RareModel[] = RARES
 
 /** Les modèles qui se gagnent, ouverts à tous. */
-export const PRESTIGE = MODELS.filter(({ owner }) => !owner)
+export const PRESTIGE = MODELS.filter(({ owner, saga }) => !owner && !saga)
+
+/** Les modèles offerts à tous, par univers. */
+export const SAGAS = [...new Set(MODELS.flatMap(({ saga }) => saga ?? []))].map((label) => ({
+  label,
+  models: MODELS.filter(({ saga }) => saga === label),
+}))
 
 /** Le modèle réservé à ce joueur, s'il en a un. */
 export const ownModel = (name: string): RareModel | undefined =>

@@ -36,7 +36,8 @@ it('un trophée ne donne qu’une chose : des fléchettes, un titre ou un impact
 })
 
 it('chaque étagère a sa cible', () => {
-  expect(BOARDS.map(({ by }) => 'shelf' in by && by.shelf)).toEqual(FAMILIES.map(({ id }) => id))
+  const shelves = BOARDS.flatMap(({ by }) => (by !== 'offert' && 'shelf' in by ? by.shelf : []))
+  expect(shelves).toEqual(FAMILIES.map(({ id }) => id))
 })
 
 describe('isOpen', () => {
@@ -62,6 +63,15 @@ describe('readGear', () => {
     })
     expect(readGear(null)).toEqual(BARE)
   })
+})
+
+it('une cible offerte est à tous, sans passer par le butin', () => {
+  const none = won(() => false)
+  expect(BOARDS.filter(({ by }) => isOpen(by, none)).map(({ id }) => id)).toEqual([
+    'arrakis',
+    'poudlard',
+  ])
+  expect(unclaimed(none, [])).toEqual([])
 })
 
 it('ne remet que le neuf', () => {

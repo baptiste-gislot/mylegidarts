@@ -1,45 +1,20 @@
 import type { BoardId } from '@/lib/rewards'
 import { dice } from './easel'
-
-type Ctx = CanvasRenderingContext2D
-type Roll = () => number
-const TAU = Math.PI * 2
-
-/** Le fond d'une salle couvre 24 × 12 unités de scène ; la cible est au centre, y vers le bas. */
-export const ROOM = { width: 24, height: 12 } as const
-const [W, H] = [ROOM.width / 2, ROOM.height / 2]
-
-const linear = (ctx: Ctx, from: [number, number], to: [number, number], ...colors: string[]) => {
-  const made = ctx.createLinearGradient(...from, ...to)
-  colors.forEach((color, i) => {
-    made.addColorStop(i / (colors.length - 1), color)
-  })
-  return made
-}
-const halo = (ctx: Ctx, x: number, y: number, r: number, ...colors: string[]) => {
-  const made = ctx.createRadialGradient(x, y, 0, x, y, r)
-  colors.forEach((color, i) => {
-    made.addColorStop(i / (colors.length - 1), color)
-  })
-  ctx.fillStyle = made
-  ctx.fillRect(x - r, y - r, r * 2, r * 2)
-}
-const fill = (ctx: Ctx, style: string | CanvasGradient) => {
-  ctx.fillStyle = style
-  ctx.fillRect(-W, -H, W * 2, H * 2)
-}
-const disc = (ctx: Ctx, x: number, y: number, r: number) => {
-  ctx.beginPath()
-  ctx.arc(x, y, r, 0, TAU)
-}
-const shape = (ctx: Ctx, points: readonly (readonly [number, number])[]) => {
-  ctx.beginPath()
-  points.forEach(([x, y], i) => {
-    if (i === 0) ctx.moveTo(x, y)
-    else ctx.lineTo(x, y)
-  })
-  ctx.closePath()
-}
+import {
+  type Ctx,
+  disc,
+  fill,
+  H,
+  halo,
+  linear,
+  ROOM,
+  type Roll,
+  type RoomArt,
+  shape,
+  TAU,
+  W,
+} from './roomBrush'
+import { SAGA_ROOMS } from './sagaRooms'
 
 /** Des lames de bois debout, veinées. */
 function planks(ctx: Ctx, roll: Roll, y0: number, y1: number, light: string, dark: string) {
@@ -236,14 +211,8 @@ function rays(ctx: Ctx, count: number, color: string, share: number) {
   }
 }
 
-interface RoomArt {
-  /** Le fond, opaque. */
-  wall: (ctx: Ctx, roll: Roll) => void
-  /** Ce qui éclaire : lave, torches, néons. Respire, et s'embrase à chaque impact. */
-  glow: (ctx: Ctx, roll: Roll) => void
-}
-
 export const ROOM_ART: Record<BoardId, RoomArt> = {
+  ...SAGA_ROOMS,
   /** L'atelier d'un maître armurier : noyer et rosace de laiton gravée au tour. */
   laiton: {
     wall: (ctx, roll) => {

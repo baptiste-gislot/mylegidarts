@@ -6,8 +6,11 @@ import { type Badge, FAMILIES, type Family } from './badges'
 import { type Collection, percentLabel } from './collection'
 import { type DartSkin, RARES } from './dartSkins'
 
-/** Ce qu'il faut pour gagner une récompense. */
-export type Condition = { badge: string } | { shelf: Family } | { percent: number }
+/** Ce qu'on lit sur une pièce que personne n'a à gagner. */
+export const OFFERED = 'Offert à tous'
+
+/** Ce qu'il faut pour gagner une récompense ; « offert » : rien. */
+export type Condition = 'offert' | { badge: string } | { shelf: Family } | { percent: number }
 
 interface RewardOf<Id extends string> {
   id: Id
@@ -59,6 +62,8 @@ export const BOARDS = [
   reward('arcade', 'Arcade néon', { shelf: 'jeux' }),
   reward('finale', 'Grande finale', { shelf: 'tournois' }),
   reward('espace', 'Espace profond', { shelf: 'secrets' }),
+  reward('arrakis', 'Arrakis', 'offert'),
+  reward('poudlard', 'Grande Salle', 'offert'),
 ]
 export type BoardId = (typeof BOARDS)[number]['id']
 
@@ -128,7 +133,7 @@ export interface Reward {
   key: string
   slot: string
   label: string
-  by: Condition
+  by: Exclude<Condition, 'offert'>
 }
 
 /** Les fléchettes en diamant : le seul modèle rare qu'aucun trophée ne donne seul. */
@@ -139,14 +144,18 @@ const DIAMOND: Reward = {
   by: { percent: 100 },
 }
 
+/** Tout ce qui se gagne ; une pièce offerte n'a pas à être remise. */
 export const REWARDS: Reward[] = [
   ...SLOTS.flatMap(({ id, label: slot, rewards }) =>
-    rewards.map(({ id: own, label, by }) => ({ key: `${id}:${own}`, slot, label, by })),
+    rewards.flatMap(({ id: own, label, by }) =>
+      by === 'offert' ? [] : { key: `${id}:${own}`, slot, label, by },
+    ),
   ),
   DIAMOND,
 ]
 
 export function isOpen(by: Condition, { badges, shelves, percent }: Collection): boolean {
+  if (by === 'offert') return true
   if ('badge' in by) return badges.some((badge) => badge.id === by.badge && badge.earned)
   if ('shelf' in by) return shelves.includes(by.shelf)
   return percent >= by.percent
@@ -154,6 +163,7 @@ export function isOpen(by: Condition, { badges, shelves, percent }: Collection):
 
 /** Comment la gagner, sans rien dire d'un trophée secret. */
 export function howTo(by: Condition, badges: Badge[]): string {
+  if (by === 'offert') return OFFERED
   if ('percent' in by) return `${percentLabel(by.percent)} de la collection`
   if ('shelf' in by) {
     return `Étagère ${FAMILIES.find(({ id }) => id === by.shelf)?.label} complète`
@@ -172,8 +182,11 @@ export function givenTo(player: { rewards?: unknown } | null | undefined): strin
   return Array.isArray(given) ? given.filter((key): key is string => typeof key === 'string') : []
 }
 
-export const hasWon = ({ key, by }: Pick<Reward, 'key' | 'by'>, own: Collection, given: string[]) =>
-  given.includes(key) || isOpen(by, own)
+export const hasWon = (
+  { key, by }: { key: string; by: Condition },
+  own: Collection,
+  given: string[],
+) => given.includes(key) || isOpen(by, own)
 
 /** Les récompenses gagnées qu'on ne lui a pas encore remises. */
 export const unclaimed = (own: Collection, given: string[]): Reward[] =>

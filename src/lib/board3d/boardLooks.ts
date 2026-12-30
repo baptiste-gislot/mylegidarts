@@ -13,6 +13,8 @@ export type Frieze =
   | 'neon'
   | 'lauriers'
   | 'etoiles'
+  | 'dunes'
+  | 'ogives'
 
 export interface FaceLook {
   /** Les simples, en alternance. */
@@ -192,5 +194,35 @@ export const FACE_LOOKS: Record<BoardId, FaceLook> = {
     metal: 0.2,
     grain: 'brosse',
     frieze: { kind: 'etoiles', color: '#c9c2ff' },
+  },
+  arrakis: {
+    dark: '#3a2215',
+    light: '#e8c088',
+    hot: '#cf4318',
+    cold: '#1b78b4',
+    crown: '#21130a',
+    numbers: '#ffe6b8',
+    wire: '#f2c987',
+    side: '#7a4c28',
+    aim: '#fff2b4',
+    rough: 0.8,
+    metal: 0.08,
+    grain: 'roche',
+    frieze: { kind: 'dunes', color: '#d08a42' },
+  },
+  poudlard: {
+    dark: '#1f1a2e',
+    light: '#e4d0a2',
+    hot: '#9c1f2c',
+    cold: '#1f7350',
+    crown: '#17121e',
+    numbers: '#ffe7b0',
+    wire: '#dcb866',
+    side: '#4b3a28',
+    aim: '#ffe27a',
+    rough: 0.8,
+    metal: 0.08,
+    grain: 'sisal',
+    frieze: { kind: 'ogives', color: '#c99b4a' },
   },
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { BoardId } from '@/lib/rewards'
-import { paintRoom, ROOM } from './roomArt'
+import { paintRoom } from './roomArt'
+import { ROOM } from './roomBrush'
 import { paint } from './units'
 
 /** Les couleurs d'un décor : cadre de la cible, rayonnement, projecteurs de scène. */
@@ -110,6 +111,22 @@ const LOOKS: Record<BoardId, RoomLook> = {
     motes: { move: 'flotte', count: 60, size: 0.05, colors: ['#ffffff', '#cbbcff', '#9fe8ff'] },
     flicker: 0.25,
   },
+  arrakis: {
+    dusk: '#160805',
+    lights: { frame: '#2a160c', tube: '#ffd08a', glow: '#ff9a3c', beams: ['#ffb45c', '#ffdca4'] },
+    key: { color: '#ffe8c8', power: 1 },
+    ambient: 1.2,
+    motes: { move: 'flotte', count: 90, size: 0.055, colors: ['#ffb04a', '#ff7a2a', '#ffe0a0'] },
+    flicker: 0.1,
+  },
+  poudlard: {
+    dusk: '#080611',
+    lights: { frame: '#1c1420', tube: '#ffdf9c', glow: '#ffb04a', beams: ['#ffcf80', '#9fb4ff'] },
+    key: { color: '#ffeccc', power: 1 },
+    ambient: 1.2,
+    motes: { move: 'flotte', count: 26, size: 0.04, colors: ['#ffe6a8', '#cfdcff'] },
+    flicker: 0.5,
+  },
 }
 
 export interface Room extends RoomLook {
@@ -186,8 +203,14 @@ export function buildMotes({ move, count, size, colors }: Motes, square: boolean
   return { mesh, texture, update }
 }
 
+interface Machine {
+  group: THREE.Group
+  textures: THREE.Texture[]
+  update: (now: number, dim: number) => void
+}
+
 /** Les rouages et la trotteuse, derrière la cible : ils tournent pour de vrai. */
-function movement() {
+function movement(): Machine {
   const group = new THREE.Group()
   const gear = (teeth: number, radius: number, spokes: number) => {
     const outline = new THREE.Shape()
@@ -238,6 +261,7 @@ function movement() {
   const red = steel.color.clone()
   return {
     group,
+    textures: [],
     update: (now: number, dim: number) => {
       for (const { mesh, turn } of wheels) mesh.rotation.z = now * turn
       // La trotteuse bat la seconde, avec son petit rebond.
@@ -248,6 +272,72 @@ function movement() {
       steel.color.copy(red).multiplyScalar(dim)
     },
   }
+}
+
+/** Les bougies de la Grande Salle : elles flottent, chacune à son rythme. */
+function candles(): Machine {
+  const texture = image(64, 192, (ctx) => {
+    const light = ctx.createRadialGradient(32, 46, 0, 32, 46, 32)
+    light.addColorStop(0, 'rgba(255, 214, 120, 0.9)')
+    light.addColorStop(0.4, 'rgba(255, 170, 60, 0.3)')
+    light.addColorStop(1, 'rgba(255, 150, 40, 0)')
+    ctx.fillStyle = light
+    ctx.fillRect(0, 0, 64, 96)
+    const wax = ctx.createLinearGradient(22, 0, 42, 0)
+    wax.addColorStop(0, '#c9ae80')
+    wax.addColorStop(0.4, '#fff4d8')
+    wax.addColorStop(1, '#b8986a')
+    ctx.fillStyle = wax
+    ctx.beginPath()
+    ctx.roundRect(23, 72, 18, 112, 5)
+    ctx.fill()
+    ctx.fillStyle = '#fff8dc'
+    ctx.beginPath()
+    ctx.moveTo(32, 18)
+    ctx.bezierCurveTo(46, 44, 42, 68, 32, 70)
+    ctx.bezierCurveTo(22, 68, 18, 44, 32, 18)
+    ctx.fill()
+  })
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+  })
+  const count = 34
+  const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.3, 0.9), material, count)
+  mesh.frustumCulled = false
+  const flock = Array.from({ length: count }, (_, i) => {
+    const size = 0.55 + Math.random() * 0.55
+    return {
+      // Une de chaque côté tour à tour : le haut de la cible reste dégagé.
+      x: (i % 2 ? 1 : -1) * (2.6 + (i / count) * 7.2 + Math.random() * 0.5),
+      y: 1.5 + Math.random() * 2.6,
+      size,
+      phase: Math.random() * Math.PI * 2,
+    }
+  })
+  const matrix = new THREE.Matrix4()
+  const group = new THREE.Group()
+  group.add(mesh)
+  return {
+    group,
+    textures: [texture],
+    update: (now: number, dim: number) => {
+      flock.forEach(({ x, y, size, phase }, i) => {
+        matrix.makeScale(size, size, 1)
+        matrix.setPosition(x, y + Math.sin(now * 0.7 + phase) * 0.09, -1.5)
+        mesh.setMatrixAt(i, matrix)
+      })
+      mesh.instanceMatrix.needsUpdate = true
+      material.color.setScalar(dim)
+    },
+  }
+}
+
+/** Ce qui bouge pour de vrai dans une salle. */
+const MACHINES: Partial<Record<BoardId, () => Machine>> = {
+  horlogerie: movement,
+  poudlard: candles,
 }
 
 export function buildRoom(id: BoardId): Room {
@@ -272,14 +362,17 @@ export function buildRoom(id: BoardId): Room {
   front.position.z = -1.66
   group.add(back, front, extras)
 
-  const textures = [wallImage, glowImage]
+  const textures: THREE.Texture[] = [wallImage, glowImage]
   const motes = look.motes.count > 0 ? buildMotes(look.motes, id === 'arcade') : null
   if (motes) {
     extras.add(motes.mesh)
     textures.push(motes.texture)
   }
-  const clockwork = id === 'horlogerie' ? movement() : null
-  if (clockwork) group.add(clockwork.group)
+  const machine = MACHINES[id]?.()
+  if (machine) {
+    group.add(machine.group)
+    textures.push(...machine.textures)
+  }
 
   return {
     ...look,
@@ -291,7 +384,7 @@ export function buildRoom(id: BoardId): Room {
       const breath = Math.sin(now * 0.9) * 0.12 * (1 - look.flicker)
       glow.color.setScalar(dim * (0.72 + breath + flame * 0.16 * look.flicker + heat * 0.75))
       wall.color.setScalar(dim * (0.86 + heat * 0.18))
-      clockwork?.update(now, dim)
+      machine?.update(now, dim)
       if (extras.visible) motes?.update(now)
     },
   }

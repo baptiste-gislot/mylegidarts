@@ -249,6 +249,41 @@ const FRIEZES: Record<Frieze, (ctx: Ctx) => void> = {
     ctx.ellipse(0, 0, OUTER - 1, INNER + 8, 0.4, 0, TAU)
     ctx.stroke()
   },
+  dunes: (ctx) => {
+    circle(ctx, INNER, 1.2)
+    circle(ctx, OUTER, 1.6)
+    // Des crêtes qui se chevauchent, comme vues du ciel.
+    for (let ring = 0; ring < 6; ring++) {
+      ctx.globalAlpha = 0.9 - ring * 0.1
+      ctx.lineWidth = 1.3
+      ctx.beginPath()
+      for (let i = 0; i <= 720; i++) {
+        const a = (i / 720) * TAU
+        const r = OUTER - 5 - ring * 7.5 + Math.sin(a * 20 + ring * 1.1) * 3.4
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r)
+      }
+      ctx.stroke()
+    }
+  },
+  ogives: (ctx) => {
+    circle(ctx, INNER, 1.2)
+    circle(ctx, OUTER, 1.8)
+    ctx.lineWidth = 1.2
+    around(ctx, 60, INNER, () => {
+      for (const [half, top] of [
+        [8, 34],
+        [4.6, 26],
+      ]) {
+        ctx.beginPath()
+        ctx.moveTo(-half, 0)
+        ctx.lineTo(-half, -top * 0.5)
+        ctx.quadraticCurveTo(-half, -top * 0.82, 0, -top)
+        ctx.quadraticCurveTo(half, -top * 0.82, half, -top * 0.5)
+        ctx.lineTo(half, 0)
+        ctx.stroke()
+      }
+    })
+  },
 }
 
 /** La frise d'une couronne, sur fond transparent, posée sous les numéros. */
