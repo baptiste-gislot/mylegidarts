@@ -2620,11 +2620,6 @@ html:has(.medal[open], .unlock) {
   line-height: 1.1;
 }
 
-.rare__wink {
-  font-size: var(--fs-caption);
-  font-weight: 700;
-}
-
 .rare__how {
   font-size: var(--fs-caption);
 }

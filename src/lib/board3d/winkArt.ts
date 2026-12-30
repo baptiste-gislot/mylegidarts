@@ -332,6 +332,45 @@ export const WINK_ART = {
     }
   },
 
+  /** Le drapeau américain, cousu et gonflé par le vent. */
+  usa: (easel) => {
+    easel.fill(wholeFace(), { color: '#f8f6f0', rough: 0.75 })
+    easel.upright(WIDTH / 2, HEIGHT / 2, () => {
+      const [left, top] = [-HEIGHT / 2, -WIDTH / 2]
+      const band = WIDTH / 13
+      for (let i = 0; i < 13; i += 2) {
+        easel.fill(rect(left, top + i * band, HEIGHT, band), {
+          color: '#c8142f',
+          rough: 0.7,
+          height: 0.56,
+        })
+      }
+      // Le canton part de l'axe : les quatre ailettes en font un seul ciel.
+      const [width, height] = [330, band * 7]
+      easel.fill(rect(left, top, width, height), { color: '#1c2f6e', rough: 0.7, height: 0.62 })
+      const white: Ink = { color: '#ffffff', rough: 0.35, height: 0.95 }
+      for (let row = 0; row < 4; row++) {
+        for (let column = 0; column < 7 - (row % 2); column++) {
+          const x = left + 30 + column * 45 + (row % 2) * 22
+          easel.fill(star(x, top + 20 + row * 33, 17, 5, 0.42), white)
+        }
+      }
+      // Les plis du tissu, clairs puis sombres.
+      for (let i = 0; i < 4; i++) {
+        const x = left + 60 + i * 160
+        easel.fill(rect(x, top, 80, WIDTH), {
+          color: easel.blend(
+            [x, 0],
+            [x + 80, 0],
+            'rgba(8, 12, 40, 0)',
+            'rgba(8, 12, 40, 0.26)',
+            'rgba(8, 12, 40, 0)',
+          ),
+        })
+      }
+    })
+  },
+
   /** Le maillot à pois et sa chaîne. */
   aspiration: (easel) => {
     easel.fill(wholeFace(), { color: '#fbf9f4', rough: 0.7 })
@@ -529,54 +568,6 @@ export const WINK_ART = {
       )
       easel.fill(rect(94, -3, 48, 6), { color: '#0b1330', height: 0.7 })
     })
-  },
-
-  /** Une colère de bande dessinée. */
-  injuste: (easel) => {
-    easel.fill(wholeFace(), { color: '#d61f26', rough: 0.35 })
-    for (let i = 0; i < 18; i++) {
-      const [from, to] = [(i / 18) * Math.PI * 2, ((i + 0.5) / 18) * Math.PI * 2]
-      easel.fill(
-        poly([
-          [116, 290],
-          [116 + Math.cos(from) * 520, 290 + Math.sin(from) * 520],
-          [116 + Math.cos(to) * 520, 290 + Math.sin(to) * 520],
-        ]),
-        { color: '#ff6a2e' },
-      )
-    }
-    for (let row = 0; row < 48; row++) {
-      for (let column = 0; column < 20; column++) {
-        const [x, y] = [column * 14 + (row % 2) * 7, row * 13]
-        const far = Math.hypot(x - 116, y - 290)
-        if (far > 150) {
-          easel.fill(disc(x, y, Math.min(5.5, (far - 140) / 34)), { color: 'rgba(92, 4, 20, 0.6)' })
-        }
-      }
-    }
-    const burst = star(116, 290, 128, 11, 0.68)
-    easel.fill(burst, { color: '#ffe14a', rough: 0.25, height: 0.85 })
-    easel.line(burst, 10, { color: '#170509', rough: 0.4, height: 1 })
-    easel.upright(
-      116,
-      290,
-      () => {
-        const ink: Ink = { color: '#170509', rough: 0.3, height: 1 }
-        for (const x of [-34, 4, 42]) {
-          easel.fill(
-            poly([
-              [x - 13, -58],
-              [x + 15, -58],
-              [x + 6, 22],
-              [x - 5, 22],
-            ]),
-            { ...ink, color: x === 4 ? '#d61f26' : '#170509' },
-          )
-          easel.fill(disc(x, 44, 12), { ...ink, color: x === 4 ? '#d61f26' : '#170509' })
-        }
-      },
-      -0.12,
-    )
   },
 
   /** Le dossard du kilomètre 21. */

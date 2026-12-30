@@ -4,6 +4,7 @@
 // Ceux des joueurs reprennent les personnalités de powers.ts, passions et manies
 // seulement : ni alcool, ni physique, ni origine, ni engagement syndical.
 
+import { playerKey } from './playerKey'
 import { BOARD_MM } from './realBoard'
 import { DARTS_PER_VOLLEY, type Dart, sessionTotal } from './scoring'
 import type { Tune } from './sound'
@@ -325,21 +326,13 @@ const PLAYER_RULES: Record<string, Rule> = {
   },
 }
 
-/** « Aloïs » → « alois » : le nom de la ligue, sans accents ni casse. */
-const keyOf = (name: string) =>
-  name
-    .normalize('NFD')
-    .replace(/\p{Diacritic}/gu, '')
-    .trim()
-    .toLowerCase()
-
 /** Une partie sur trois : assez rare pour rester une surprise. */
 export const PLAYER_EGG_ODDS = 3
 
 /** Tiré de la partie et du joueur : un rechargement ne rejoue pas les dés. */
 export function feelsLucky(matchId: string, player: string): boolean {
   let hash = 2166136261
-  for (const char of `${matchId}:${keyOf(player)}`) {
+  for (const char of `${matchId}:${playerKey(player)}`) {
     hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0
   }
   return (hash >>> 8) % PLAYER_EGG_ODDS === 0
@@ -351,6 +344,6 @@ export function eggFor(moment: VolleyMoment, played: ReadonlySet<string>): Egg |
   const fits = ({ egg, when }: Rule) => !played.has(egg.id) && when(moment)
   const score = SCORE_RULES.find(fits)
   if (score) return score.egg
-  const own = PLAYER_RULES[keyOf(moment.player)]
+  const own = PLAYER_RULES[playerKey(moment.player)]
   return own && fits(own) && feelsLucky(moment.matchId, moment.player) ? own.egg : null
 }
