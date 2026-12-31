@@ -49,6 +49,18 @@ export const TITLES = [
   reward('dragon', 'Dragon de Shanghai', { badge: 'shanghai-3-wins' }),
   reward('force-occulte', 'Force occulte', { badge: 'powers-win' }),
   reward('monument', 'Monument historique', { badge: 'games-300' }),
+  reward('danger-public', 'Danger public', { badge: 'wall-100' }),
+  reward('erreur-de-livraison', 'Erreur de livraison', { badge: 'neighbours-100' }),
+  reward('signal-perdu', 'Signal GPS perdu', { badge: 'no-20' }),
+  reward('melon-d-or', 'Melon d’or', { badge: 'overconfident' }),
+  reward('figuration', 'Là pour faire le nombre', { badge: 'desert' }),
+  reward('poulidor', 'Poulidor du dimanche', { badge: 'second-10' }),
+  reward('voiture-balai', 'Voiture-balai', { badge: 'last-10' }),
+  reward('sous-pression', 'Craque sous pression', { badge: 'shaky-hand' }),
+  reward('coup-de-bol', 'Coup de bol', { badge: 'low-cost' }),
+  reward('distributeur', 'Distributeur de points', { badge: 'punching-ball' }),
+  reward('zero-ambition', 'Zéro ambition', { badge: 'secret-basic' }),
+  reward('erreur-de-casting', 'Erreur de casting', { badge: 'secret-golf' }),
   reward('legende', 'Légende', { percent: 100 }),
 ]
 

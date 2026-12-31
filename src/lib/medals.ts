@@ -51,6 +51,11 @@ export const RARER: Record<'argent' | 'or' | 'platine', string[]> = {
     'lunch-10',
     'win-300',
     'win-double',
+    'lost-100',
+    'shaky-hand',
+    'losses-day',
+    'desert',
+    'punching-ball',
   ],
   or: [
     'hidden-shanghai',

@@ -3,7 +3,8 @@
 // Les seuils viennent de l'historique de la ligue (1 643 parties, de juillet à
 // décembre 2026) : chaque trophée ajouté le 2026-12-28 avait déjà été mérité par
 // au moins un joueur. Record d'alors : 362 au défi, 174 pour une volée.
-// Même règle pour les 26 du 2026-12-30, relus sur 1 653 parties.
+// Même règle pour les 26 du 2026-12-30, relus sur 1 653 parties, et pour les 22
+// du 2026-12-31, les chambreurs : ils se gagnent en ratant ou en perdant.
 
 import {
   bestLeap,
@@ -11,6 +12,7 @@ import {
   type CareerInput,
   type Challenge,
   type ChallengeSession,
+  type Contest,
   careerOf,
   lateDeficit,
   ledEveryDuel,
@@ -25,7 +27,13 @@ import {
 } from './career'
 import { isBlank, isBreakfast, MISSING_TOTAL } from './eggs'
 import type { Dart } from './scoring'
-import { DARTS_PER_SESSION, PERFECT_VOLLEY, VOLLEYS_PER_SESSION } from './scoring'
+import {
+  bestVolley,
+  DARTS_PER_SESSION,
+  PERFECT_VOLLEY,
+  sessionTotal,
+  VOLLEYS_PER_SESSION,
+} from './scoring'
 
 /** Les étagères de la vitrine, dans l'ordre. */
 export const FAMILIES = [
@@ -98,6 +106,8 @@ export const SECRETS_SINCE = '2026-12-27T19:28:00Z'
 export const MORE_SECRETS_SINCE = '2026-12-28T23:00:00Z'
 /** Mise en ligne de la troisième série. */
 export const THIRD_SECRETS_SINCE = '2026-12-30T23:00:00Z'
+/** Mise en ligne de la quatrième série. */
+export const FOURTH_SECRETS_SINCE = '2026-12-31T23:00:00Z'
 /** « Pas de contenu » : l'autre total introuvable, à la portée de tous. */
 export const EMPTY_TOTAL = 204
 
@@ -115,6 +125,8 @@ const isNumber =
   (sector: number): DartTest =>
   (dart) =>
     dart.sector === sector
+/** Le 1 et le 5, de part et d'autre du 20. */
+const isNextTo20: DartTest = (dart) => dart.sector === 1 || dart.sector === 5
 
 const count = (darts: Dart[], test: DartTest) => darts.filter(test).length
 const distinct = (values: (string | number)[]) => new Set(values).size
@@ -187,8 +199,15 @@ const weeksInARow = (c: Career) => {
 }
 
 const challengeWins = (c: Career) => c.challengeContests.filter((m) => m.result === 1)
-const wonChallenge = (test: (match: Career['contests'][number]) => boolean) =>
-  once((c) => challengeWins(c).some(test))
+const wonChallenge = (test: (match: Contest) => boolean) => once((c) => challengeWins(c).some(test))
+const challengeLosses = (c: Career) => c.challengeContests.filter((m) => m.result === -1)
+const lostChallenge = (test: (match: Contest) => boolean) =>
+  once((c) => challengeLosses(c).some(test))
+/** Ses défis à trois joueurs ou plus, où finir deuxième n'est pas finir dernier. */
+const crowded = (c: Career) => c.challengeContests.filter((m) => m.others.length >= 2)
+/** Combien d'adversaires ont fait mieux que lui. */
+const ahead = ({ mine, others }: Contest) =>
+  others.filter((other) => other.total > mine.total).length
 const winsAt = (game: string, n: number) =>
   sum(n, (c) => c.contests.filter((m) => m.game === game && m.result === 1).length)
 const reachedStage = (stage: Stage) => once((c) => c.stages.has(stage))
@@ -345,6 +364,34 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Grand éventail',
       description: '12 numéros différents dans une partie, centre compris',
       ...best(12, (c) => top(c.challenges.map((game) => numbersHit(game.darts)))),
+    },
+    {
+      id: 'wall-100',
+      icon: '🏚️',
+      label: 'Ravalement de façade',
+      description: '100 ratés en carrière',
+      ...inCareer(100, isMiss),
+    },
+    {
+      id: 'neighbours-100',
+      icon: '🏘️',
+      label: 'Bon voisinage',
+      description: '100 fléchettes dans le 1 ou le 5, les voisins du 20',
+      ...inCareer(100, isNextTo20),
+    },
+    {
+      id: 'no-20',
+      icon: '🗺️',
+      label: 'C’est où, le 20 ?',
+      description: 'Une partie entière sans toucher le 20',
+      ...completeGame((game) => !game.darts.some(isNumber(20))),
+    },
+    {
+      id: 'overconfident',
+      icon: '🦚',
+      label: 'Excès de confiance',
+      description: 'Deux triples, puis un raté pour finir la volée',
+      ...once((c) => c.hands.some(([a, b, last]) => isTriple(a) && isTriple(b) && isMiss(last))),
     },
   ],
   scores: [
@@ -559,6 +606,23 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       description: '5 défis de suite, chacun meilleur que le précédent',
       ...best(5, (c) =>
         c.challenges.length === 0 ? 0 : 1 + longestRun(steps(c), (step) => step > 0),
+      ),
+    },
+    {
+      id: 'lift-down',
+      icon: '🛗',
+      label: 'Ascenseur en panne',
+      description: 'Marquer 100 points de moins qu’au défi d’avant',
+      ...best(100, (c) => top(steps(c).map((step) => -step))),
+    },
+    {
+      id: 'back-to-earth',
+      icon: '🪂',
+      label: 'Retour sur terre',
+      description:
+        'Battre son record après au moins 10 défis, puis finir le suivant sous sa moyenne',
+      ...once((c) =>
+        selfComparison(totals(c)).some(({ gap }, i, all) => gap < 0 && all[i - 1]?.record),
       ),
     },
   ],
@@ -798,6 +862,84 @@ const RULES: Record<Exclude<Family, 'secrets'>, Rule[]> = {
       label: 'Cinquante victoires',
       description: '50 défis gagnés',
       ...sum(50, (c) => challengeWins(c).length),
+    },
+    {
+      id: 'lost-100',
+      icon: '🎬',
+      label: 'Tout ça pour ça',
+      description: 'Perdre un défi malgré une volée à 100 ou plus',
+      ...lostChallenge(({ mine }) => bestVolley(mine.darts) >= 100),
+    },
+    {
+      id: 'crushed',
+      icon: '🫓',
+      label: 'Rouleau compressé',
+      description: 'Perdre un défi avec la moitié des points du vainqueur, ou moins',
+      ...lostChallenge(({ mine, margin }) => 2 * mine.total <= mine.total - margin),
+    },
+    {
+      id: 'low-cost',
+      icon: '🏷️',
+      label: 'Victoire low cost',
+      description: 'Gagner un défi avec moins de 130 points',
+      ...wonChallenge((match) => match.mine.total < 130),
+    },
+    {
+      id: 'second-10',
+      icon: '🚲',
+      label: 'Éternel second',
+      description: 'Finir 10 défis à la deuxième place, à 3 joueurs ou plus',
+      ...sum(10, (c) => crowded(c).filter((match) => ahead(match) === 1).length),
+    },
+    {
+      id: 'last-10',
+      icon: '🔦',
+      label: 'Fermer la marche',
+      description: 'Finir 10 défis à la dernière place, à 3 joueurs ou plus',
+      ...sum(10, (c) => crowded(c).filter((match) => ahead(match) === match.others.length).length),
+    },
+    {
+      id: 'open-doors',
+      icon: '🚪',
+      label: 'Portes ouvertes',
+      description: 'S’être fait battre par 10 joueurs différents au défi',
+      ...sum(10, (c) =>
+        distinct(
+          c.challengeContests.flatMap(({ mine, others }) =>
+            others.filter((other) => other.total > mine.total).map((other) => other.player_id),
+          ),
+        ),
+      ),
+    },
+    {
+      id: 'shaky-hand',
+      icon: '🍮',
+      label: 'La main qui tremble',
+      description: 'Perdre 5 défis en étant en tête avant la dernière volée',
+      ...sum(5, (c) => challengeLosses(c).filter((match) => lateDeficit(match) < 0).length),
+    },
+    {
+      id: 'losses-day',
+      icon: '☔',
+      label: 'Mauvaise journée',
+      description: '5 défis perdus le même jour',
+      ...best(5, (c) =>
+        mostRepeated(challengeLosses(c).map((m) => momentOf(m.mine.created_at).day)),
+      ),
+    },
+    {
+      id: 'desert',
+      icon: '🐪',
+      label: 'Traversée du désert',
+      description: '10 défis perdus d’affilée',
+      ...best(10, (c) => longestRun(c.challengeContests, (m) => m.result === -1)),
+    },
+    {
+      id: 'punching-ball',
+      icon: '🤕',
+      label: 'Punching-ball',
+      description: '5 duels perdus contre un même joueur',
+      ...sum(5, (c) => top(c.duels.map((duel) => duel.losses))),
     },
   ],
   jeux: [
@@ -1144,6 +1286,68 @@ const SECRETS: SecretRule[] = [
     since: THIRD_SECRETS_SINCE,
     clue: { shelf: 'scores', text: 'On apprend à compter comme ça.' },
     ...once((c) => totals(c).includes(123)),
+  },
+  {
+    id: 'secret-colander',
+    icon: '🕳️',
+    label: 'Passoire',
+    description: '6 ratés dans la même partie',
+    since: FOURTH_SECRETS_SINCE,
+    clue: { shelf: 'precision', text: 'Un ustensile de cuisine : la moitié passe à travers.' },
+    ...inOneGame(6, isMiss),
+  },
+  {
+    id: 'secret-tip',
+    icon: '🪙',
+    label: 'Pourboire',
+    description: 'Une volée à 9 points ou moins, sans aucun raté',
+    since: FOURTH_SECRETS_SINCE,
+    clue: {
+      shelf: 'scores',
+      text: 'Trois fléchettes sur la cible, et à peine de quoi payer le café.',
+    },
+    ...once((c) => c.hands.some((hand) => !hand.some(isMiss) && sessionTotal(hand) <= 9)),
+  },
+  {
+    id: 'secret-false-start',
+    icon: '🚦',
+    label: 'Faux départ',
+    description: 'La première fléchette de la partie au mur',
+    since: FOURTH_SECRETS_SINCE,
+    clue: { shelf: 'assiduite', text: 'Ça commence mal, et ça commence tout de suite.' },
+    ...completeGame((game) => isMiss(game.darts[0])),
+  },
+  {
+    id: 'secret-last-word',
+    icon: '🎤',
+    label: 'Le mot de la fin',
+    description: 'Perdre un défi de 20 points ou moins, la dernière fléchette au mur',
+    since: FOURTH_SECRETS_SINCE,
+    clue: { shelf: 'duels', text: 'Il suffisait de toucher la cible une dernière fois.' },
+    ...lostChallenge(
+      ({ mine, margin }) =>
+        margin >= -20 &&
+        mine.darts.length === DARTS_PER_SESSION &&
+        isMiss(mine.darts[DARTS_PER_SESSION - 1]),
+    ),
+  },
+  {
+    id: 'secret-basic',
+    icon: '🍞',
+    label: 'Simple, basique',
+    description: 'Une partie entière sans un double ni un triple',
+    since: FOURTH_SECRETS_SINCE,
+    clue: { shelf: 'regularite', text: 'Douze fléchettes, et pas une pour faire des folies.' },
+    ...completeGame((game) => game.darts.every((dart) => isMiss(dart) || dart.mult === 1)),
+  },
+  {
+    id: 'secret-golf',
+    icon: '⛳',
+    label: 'Score de golf',
+    description: 'Une partie entière à moins de 80 points',
+    since: FOURTH_SECRETS_SINCE,
+    clue: { shelf: 'progression', text: 'Un sport où le plus petit score gagne. Pas celui-ci.' },
+    ...completeGame((game) => game.total < 80),
   },
 ]
 
