@@ -3,6 +3,7 @@ import {
   BIG_SESSION,
   computeBadges,
   FAMILIES,
+  FOURTH_SECRETS_SINCE,
   type LeagueLife,
   MORE_SECRETS_SINCE,
   NEMESIS_WINS,
@@ -230,6 +231,44 @@ const CHALLENGE_CASES: Record<string, [won: Sessions, short: Sessions]> = {
     [session([miss, d(1), d(2)]), session([d(7), d(8), d(10)]), session([d(7), d(8), d(8)])],
   ],
   'secret-123': [[flat(123)], [flat(122), flat(124)]],
+  'wall-100': [[session(repeat(100, miss))], [session([...repeat(99, miss), d(1)])]],
+  'neighbours-100': [
+    [session([...repeat(50, d(1)), ...repeat(50, d(5, 3))])],
+    [session([...repeat(99, d(1)), d(20)])],
+  ],
+  'no-20': [
+    [session(repeat(12, d(19)))],
+    [session([...repeat(11, d(19)), d(20)]), session(repeat(9, d(19)))],
+  ],
+  overconfident: [
+    [session([d(20, 3), d(19, 3), miss])],
+    [session([d(20, 3), miss, d(19, 3)]), session([d(20, 3), d(19, 3), d(1)])],
+  ],
+  'lift-down': [
+    [flat(200), flat(100)],
+    [flat(200), flat(101), flat(50)],
+  ],
+  'back-to-earth': [
+    [...repeat(10, flat(100)), flat(200), flat(90)],
+    [...repeat(10, flat(100)), flat(200), flat(150), flat(90)],
+  ],
+  'secret-colander': [
+    [session([...repeat(6, miss), ...repeat(6, d(1))])],
+    [session([...repeat(5, miss), ...repeat(7, d(1))]), session([miss])],
+  ],
+  'secret-tip': [
+    [session([d(1), d(3), d(5)])],
+    [session([d(1), d(4), d(5)]), session([miss, d(1), d(5)])],
+  ],
+  'secret-false-start': [
+    [session([miss, ...repeat(11, d(1))])],
+    [session([d(1), ...repeat(11, miss)]), session([miss, d(1), d(1)])],
+  ],
+  'secret-basic': [
+    [session([miss, d(25), ...repeat(10, d(20))])],
+    [session([...repeat(11, d(20)), d(1, 2)]), session(repeat(9, d(20)))],
+  ],
+  'secret-golf': [[game(20, 20, 20, 19)], [game(20, 20, 20, 20), game(20, 20, 20)]],
 }
 
 describe('trophées des défis', () => {
@@ -258,6 +297,13 @@ it('les secrets de la troisième série ignorent les parties d’avant leur mise
   const before = new Date(Date.parse(THIRD_SECRETS_SINCE) - 1000).toISOString()
   expect(badge([{ ...game(66), created_at: before }], 'secret-66').earned).toBe(false)
   expect(badge([{ ...game(66), created_at: THIRD_SECRETS_SINCE }], 'secret-66').earned).toBe(true)
+})
+
+it('les secrets de la quatrième série ignorent les parties d’avant leur mise en ligne', () => {
+  const before = new Date(Date.parse(FOURTH_SECRETS_SINCE) - 1000).toISOString()
+  const poor = game(10, 10, 10, 10)
+  expect(badge([{ ...poor, created_at: before }], 'secret-golf').earned).toBe(false)
+  expect(badge([{ ...poor, created_at: FOURTH_SECRETS_SINCE }], 'secret-golf').earned).toBe(true)
 })
 
 // ---------- Parties à plusieurs ----------
@@ -385,6 +431,61 @@ describe('trophées de victoires et de duels', () => {
     expect(inLeague('good-loser', match(totalsOf(199, 201)))).toBe(false)
   })
 
+  it('Rouleau compressé, Victoire low cost et Tout ça pour ça se lisent à l’issue', () => {
+    expect(inLeague('crushed', match(totalsOf(100, 200, 50)))).toBe(true)
+    expect(inLeague('crushed', match(totalsOf(101, 200, 50)))).toBe(false)
+    expect(inLeague('low-cost', match(totalsOf(129, 100)))).toBe(true)
+    expect(inLeague('low-cost', match(totalsOf(130, 100)))).toBe(false)
+    expect(inLeague('low-cost', match(totalsOf(129, 140)))).toBe(false)
+    expect(inLeague('lost-100', match([line(100, 1), line(60, 60)]))).toBe(true)
+    expect(inLeague('lost-100', match([line(99, 1), line(60, 60)]))).toBe(false)
+    expect(inLeague('lost-100', match([line(100, 60), line(60, 60)]))).toBe(false)
+  })
+
+  it('Éternel second et Fermer la marche se jouent à trois joueurs ou plus', () => {
+    const second = () => match(totalsOf(90, 100, 80))
+    const last = () => match(totalsOf(80, 100, 90))
+    expect(inLeague('second-10', times(10, second))).toBe(true)
+    expect(inLeague('second-10', [...times(9, second), ...last(), ...loss()])).toBe(false)
+    expect(inLeague('last-10', times(10, last))).toBe(true)
+    expect(inLeague('last-10', [...times(9, last), ...second(), ...loss()])).toBe(false)
+  })
+
+  it('Portes ouvertes compte ceux qui l’ont battu, même sans gagner', () => {
+    const versus = (n: number) =>
+      Array.from({ length: n }, (_, i) =>
+        match(totalsOf(80, 90, 70), {}, ['moi', `x${i}`, 'z']),
+      ).flat()
+    expect(inLeague('open-doors', versus(10))).toBe(true)
+    expect(inLeague('open-doors', versus(9))).toBe(false)
+  })
+
+  it('La main qui tremble exige cinq défaites en tête avant la dernière volée', () => {
+    const choke = () => match([line(30, 30, 31, 1), line(30, 30, 30, 30)])
+    const level = () => match([line(30, 30, 30, 1), line(30, 30, 30, 30)])
+    expect(inLeague('shaky-hand', times(5, choke))).toBe(true)
+    expect(inLeague('shaky-hand', [...times(4, choke), ...level()])).toBe(false)
+  })
+
+  it('Mauvaise journée et Traversée du désert comptent les défaites', () => {
+    const lost = (day: number) => match(totalsOf(90, 100), { on: `2027-01-${day}T12:00:00Z` })
+    const sameDay = times(4, () => lost(11))
+    expect(inLeague('losses-day', [...sameDay, ...lost(11)])).toBe(true)
+    expect(inLeague('losses-day', [...sameDay, ...lost(12)])).toBe(false)
+    expect(inLeague('desert', times(10, loss))).toBe(true)
+    expect(inLeague('desert', [...times(9, loss), ...win(), ...loss()])).toBe(false)
+  })
+
+  it('Le mot de la fin : dernière fléchette au mur et 20 points de retard au plus', () => {
+    const mine = (last: Dart): Line => ({ darts: [...repeat(11, d(10)), last] })
+    const secret = (last: Dart, rival: number) =>
+      inLeague('secret-last-word', match([mine(last), { total: rival }]))
+    expect(secret(miss, 130)).toBe(true)
+    expect(secret(miss, 131)).toBe(false)
+    expect(secret(d(1), 130)).toBe(false)
+    expect(secret(miss, 100)).toBe(false)
+  })
+
   it('Grande tablée exige six joueurs', () => {
     expect(inLeague('big-table', match(totalsOf(100, 1, 2, 3, 4, 5)))).toBe(true)
     expect(inLeague('big-table', match(totalsOf(100, 1, 2, 3, 4)))).toBe(false)
@@ -426,6 +527,11 @@ describe('trophées de victoires et de duels', () => {
     expect(inLeague('nemesis', duels('a', `${wins(NEMESIS_WINS)}DDD`))).toBe(true)
     const split = [...duels('a', wins(NEMESIS_WINS - 1)), ...duels('b', wins(5))]
     expect(inLeague('nemesis', split)).toBe(false)
+  })
+
+  it('Punching-ball exige les défaites contre un même adversaire', () => {
+    expect(inLeague('punching-ball', duels('a', 'DDVDDD'))).toBe(true)
+    expect(inLeague('punching-ball', [...duels('a', 'DDDD'), ...duels('b', 'DD')])).toBe(false)
   })
 
   it('Intouchable exige de mener partout, contre au moins deux adversaires', () => {

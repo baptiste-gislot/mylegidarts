@@ -13,7 +13,7 @@ describe('collectionOf', () => {
       '180',
       'double-180',
     ])
-    expect(core).toHaveLength(117)
+    expect(core).toHaveLength(139)
     expect(collectionOf(win((badge) => !badge.bonus)).percent).toBe(100)
     expect(collectionOf(win(() => true)).percent).toBe(102)
   })
@@ -55,11 +55,11 @@ describe('closest', () => {
 describe('les énigmes des secrets', () => {
   const secrets = badges.filter((badge) => badge.secret)
 
-  it('chaque étagère en révèle au moins deux', () => {
+  it('chaque étagère en révèle au moins trois', () => {
     const shelves = new Map<Family, number>()
     for (const { clue } of secrets) shelves.set(clue!.shelf, (shelves.get(clue!.shelf) ?? 0) + 1)
     expect(shelves.size).toBe(8)
-    expect(Math.min(...shelves.values())).toBe(2)
+    expect(Math.min(...shelves.values())).toBe(3)
   })
 
   it('restent cachées tant que l’étagère n’est pas finie', () => {
